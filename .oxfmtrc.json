@@ -1,0 +1,17 @@
+{
+  "ignorePatterns": [
+    "**/CHANGELOG.md",
+    "**/routeTree.gen.ts",
+    "**/*routeTree.gen.ts",
+    "routeTree.gen.ts",
+    "**/worker-configuration.d.ts",
+    "**/env.generated.ts",
+    "**/.astro/**",
+    "**/out/**",
+    "**/.wrangler/**",
+    "**/src-tauri/target/**",
+    "**/src-tauri/gen/**",
+    "apps/desktop-tauri/src/bindings.ts",
+    "**/convex/_generated/**"
+  ]
+}

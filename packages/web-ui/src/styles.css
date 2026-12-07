@@ -1,0 +1,27 @@
+@import "@notekeeper/tokens/css/theme.css";
+
+/* The base rules sit in a layer declared before StyleX's priority layers, so any component style
+   wins over them. Unlayered CSS would beat every layer and override component colors. */
+@layer reset {
+  * {
+    border-color: var(--border);
+    outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+  }
+
+  /* Links take their color and decoration from context, as Tailwind's preflight did; a component
+     that wants a visible link (the button "link" variant, inline text links) styles it. */
+  a {
+    color: inherit;
+    text-decoration: inherit;
+  }
+
+  html {
+    font-family: "Inter Variable", sans-serif;
+  }
+
+  body {
+    font-family: "Inter Variable", sans-serif;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+}

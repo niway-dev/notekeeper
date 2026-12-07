@@ -1,0 +1,10 @@
+{
+  "extends": "@notekeeper/config/tsconfig.web.json",
+  "include": ["**/*.ts", "**/*.tsx"],
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  }
+}

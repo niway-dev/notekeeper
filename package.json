@@ -1,0 +1,77 @@
+{
+  "name": "notekeeper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Working memory for coding threads — passive local daemon + BYO Convex realtime board",
+  "license": "MIT",
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "zod": "4.3.6",
+      "@types/bun": "^1.3.4",
+      "better-auth": "1.7.29",
+      "@stylexjs/stylex": "0.19.1",
+      "@stylexjs/babel-plugin": "0.19.1",
+      "@stylexjs/postcss-plugin": "0.19.1",
+      "@vitejs/plugin-react": "5.1.2",
+      "tsdown": "0.18.4",
+      "vite": "7.3.0",
+      "typescript": "5.9.3",
+      "convex": "1.51.0",
+      "@convex-dev/react-query": "0.1.0",
+      "wrangler": "4.110.0",
+      "varlock": "1.25.0",
+      "@varlock/cloudflare-integration": "1.6.4",
+      "vitest": "^4.1.9",
+      "jsdom": "^26.1.0",
+      "@testing-library/react": "^16.3.0",
+      "@testing-library/jest-dom": "^6.6.4",
+      "@testing-library/user-event": "^14.6.1"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "prepare": "lefthook install",
+    "lint": "oxlint",
+    "format": "oxfmt --write .",
+    "format:tracked": "git ls-files | grep -E '\\.(ts|tsx|js|jsx|json|jsonc|md|mdx)$' | xargs oxfmt --write",
+    "check": "bun run lint && bun run format",
+    "verify": "bun run lint && oxfmt --check . && bun run env:check && bun run build --filter='@notekeeper/*' && bun run check-types && bun run test",
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "build:no-cache": "turbo run build --force",
+    "check-types": "turbo run check-types",
+    "test": "turbo run test && bun run test:scripts",
+    "test:scripts": "bun test scripts/env-pull.test.ts scripts/env-check.test.ts",
+    "test:unit": "turbo run test --filter=@notekeeper/domain --filter=@notekeeper/application",
+    "test:web": "turbo run test --filter=@notekeeper/web-ui",
+    "dev:fullstack-convex": "turbo run dev -F fullstack-fn-and-convex",
+    "dev:convex": "turbo run dev -F @notekeeper/convex-api",
+    "dev:convex:setup": "turbo run dev:setup -F @notekeeper/convex-api",
+    "env:pull": "bun scripts/env-pull.ts",
+    "env:check": "bun scripts/env-check.ts",
+    "db:push": "varlock run --path apps/fullstack-fn-and-convex/ --filter=DATABASE_URL -- turbo run db:push -F @notekeeper/infra-db",
+    "db:studio": "varlock run --path apps/fullstack-fn-and-convex/ --filter=DATABASE_URL -- turbo run db:studio -F @notekeeper/infra-db",
+    "db:generate": "varlock run --path apps/fullstack-fn-and-convex/ --filter=DATABASE_URL -- turbo run db:generate -F @notekeeper/infra-db",
+    "db:migrate": "varlock run --path apps/fullstack-fn-and-convex/ --filter=DATABASE_URL -- turbo run db:migrate -F @notekeeper/infra-db",
+    "generate:convex-jwt-keys": "bun scripts/generate-convex-jwt-keys.ts"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251213.0",
+    "@types/bun": "catalog:",
+    "jose": "^6.1.3",
+    "lefthook": "^2.1.12",
+    "oxfmt": "^0.19.0",
+    "oxlint": "^1.34.0",
+    "turbo": "^2.6.3",
+    "typescript": "catalog:",
+    "varlock": "catalog:"
+  },
+  "packageManager": "bun@1.3.4"
+}

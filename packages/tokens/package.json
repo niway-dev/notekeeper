@@ -1,0 +1,57 @@
+{
+  "name": "@notekeeper/tokens",
+  "version": "1.0.0",
+  "description": "Design tokens: Niway StyleX tokens (stylex/tokens.stylex.ts) and the shadcn CSS variables (css/theme.css) that web-ui components read, light and dark",
+  "files": [
+    "css",
+    "dist",
+    "src",
+    "stylex"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json",
+    "./css": "./css/tokens.css",
+    "./css/desktop": "./css/tokens.desktop.css",
+    "./stylex": "./stylex/tokens.stylex.ts",
+    "./tokens.stylex": "./stylex/tokens.stylex.ts",
+    "./css/theme.css": "./css/theme.css"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/index.mjs",
+      "./package.json": "./package.json",
+      "./css": "./css/tokens.css",
+      "./css/desktop": "./css/tokens.desktop.css",
+      "./stylex": "./stylex/tokens.stylex.ts",
+      "./tokens.stylex": "./stylex/tokens.stylex.ts",
+      "./css/theme.css": "./css/theme.css"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "generate": "bun src/generate.ts",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "oxlint src"
+  },
+  "dependencies": {
+    "@stylexjs/stylex": "catalog:"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.28.0",
+    "@stylexjs/babel-plugin": "catalog:",
+    "@types/node": "^22.14.1",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "^4.1.9"
+  },
+  "packageManager": "bun@1.3.4"
+}

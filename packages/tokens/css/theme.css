@@ -1,0 +1,76 @@
+/*
+ * shadcn CSS variables for the shadcn-cssinjs components in web-ui.
+ *
+ * Values come from the Niway StyleX tokens in ../stylex/tokens.stylex.ts (light)
+ * and its `darkTheme` (dark). The mapping is:
+ *   background -> --background        text -> --foreground
+ *   surface -> --card, --popover      textOnPrimary -> --primary-foreground
+ *   surfaceMuted -> --muted, --secondary
+ *   textMuted -> --muted-foreground   surfaceHover -> --accent
+ *   danger -> --destructive (light: dangerFill, same value)
+ *   border -> --border, --input (borderStrong is not mapped)
+ *   focus -> --ring                   radiusControl -> --radius
+ *   sidebar: surfaceMuted, text, primary, textOnPrimary, surfaceHover, border, focus
+ *
+ * Dark mode is the `.dark` class, as the registry expects. Change a value here
+ * and every component follows, because the components only read these variables.
+ */
+:root {
+  --background: #ffffff;
+  --foreground: #111111;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #6c2bff;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f7;
+  --secondary-foreground: #111111;
+  --muted: #f5f5f7;
+  --muted-foreground: #6e6e73;
+  --accent: #f2f2f2;
+  --accent-foreground: #111111;
+  --destructive: #c62a2f;
+  --border: #e5e5e5;
+  --input: #e5e5e5;
+  --ring: rgba(108, 43, 255, 0.2);
+  --radius: 8px;
+  --sidebar: #f5f5f7;
+  --sidebar-foreground: #111111;
+  --sidebar-primary: #6c2bff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f2f2f2;
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: rgba(108, 43, 255, 0.2);
+}
+
+.dark {
+  --background: #0b0b0d;
+  --foreground: #f4f4f6;
+  --card: #151518;
+  --card-foreground: #f4f4f6;
+  --popover: #151518;
+  --popover-foreground: #f4f4f6;
+  --primary: #6c2bff;
+  --primary-foreground: #ffffff;
+  --secondary: #1c1c21;
+  --secondary-foreground: #f4f4f6;
+  --muted: #1c1c21;
+  --muted-foreground: #a1a1aa;
+  --accent: #232329;
+  --accent-foreground: #f4f4f6;
+  --destructive: #ff8a8d;
+  --border: #2a2a30;
+  --input: #2a2a30;
+  --ring: rgba(169, 139, 255, 0.35);
+  --radius: 8px;
+  --sidebar: #1c1c21;
+  --sidebar-foreground: #f4f4f6;
+  --sidebar-primary: #6c2bff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #232329;
+  --sidebar-accent-foreground: #f4f4f6;
+  --sidebar-border: #2a2a30;
+  --sidebar-ring: rgba(169, 139, 255, 0.35);
+}
