@@ -8,6 +8,7 @@ import type { NormalizedTurn } from "@notekeeper/domain/working-memory";
 
 import { createRepoKeyResolver } from "./repo-key";
 import type { RepoKeyResolver } from "./repo-key";
+import { DEFAULT_INITIAL_LOOKBACK_MS } from "./types";
 import type { AdapterContext, IngestResult, SourceAdapter, ThreadMeta } from "./types";
 
 export const INTERNAL_EXTRACT_SENTINEL = "[NOTEKEEPER_INTERNAL_EXTRACT_V1]";
@@ -21,6 +22,13 @@ export interface ClaudeCodeAdapterOptions {
   repoKeys?: RepoKeyResolver;
   /** Poll fallback interval for `watch`. Default 20s. */
   pollMs?: number;
+  /**
+   * How far back a file with no cursor yet is read, judged by its mtime. Defaults to 7 days; `0`
+   * or less reads every file from byte 0. Ignored for files that already have a cursor.
+   */
+  initialLookbackMs?: number;
+  /** Clock used to place the lookback window. Injected in tests. */
+  now?: () => number;
 }
 
 export function resolveClaudeConfigDir(
@@ -97,6 +105,8 @@ export function createClaudeCodeAdapter(options: ClaudeCodeAdapterOptions = {}):
   const projectsDir = join(configDir, "projects");
   const repoKeys = options.repoKeys ?? createRepoKeyResolver();
   const pollMs = options.pollMs ?? 20_000;
+  const initialLookbackMs = Math.max(0, options.initialLookbackMs ?? DEFAULT_INITIAL_LOOKBACK_MS);
+  const now = options.now ?? Date.now;
 
   function listSessionFiles(): string[] {
     if (!existsSync(projectsDir)) return [];
@@ -120,6 +130,23 @@ export function createClaudeCodeAdapter(options: ClaudeCodeAdapterOptions = {}):
   ): Promise<void> {
     const fileSession = basename(path, ".jsonl");
     const cursor = ctx.db.cursors.get(SOURCE, path);
+    if (cursor === null && initialLookbackMs > 0) {
+      // First sight of this file: leave history older than the window unread, but anchor the
+      // cursor at its end so only later appends are ever ingested.
+      const stat = statFile(path);
+      if (stat.mtimeMs < now() - initialLookbackMs) {
+        result.cursors.push({
+          source: SOURCE,
+          cursor_key: path,
+          file_path: path,
+          byte_offset: stat.size,
+          last_timestamp: null,
+          last_id: null,
+          mtime_ms: Math.floor(stat.mtimeMs),
+        });
+        return;
+      }
+    }
     let offset = cursor?.byte_offset ?? 0;
     let window = readWindow(path, offset);
     let lastId = cursor?.last_id ?? null;
@@ -143,9 +170,9 @@ export function createClaudeCodeAdapter(options: ClaudeCodeAdapterOptions = {}):
     lastId: string | null,
   ): Promise<void> {
     const alreadySkipped = lastId === SKIP_MARK;
-    const mtimeMs = Math.floor(statMtime(path));
-    const save = (byteOffset: number, id: string | null, ts: string | null) =>
-      ctx.db.cursors.upsert({
+    const mtimeMs = Math.floor(statFile(path).mtimeMs);
+    const save = (byteOffset: number, id: string | null, ts: string | null): void => {
+      result.cursors.push({
         source: SOURCE,
         cursor_key: path,
         file_path: path,
@@ -154,6 +181,7 @@ export function createClaudeCodeAdapter(options: ClaudeCodeAdapterOptions = {}):
         last_id: id,
         mtime_ms: mtimeMs,
       });
+    };
 
     if (text === "") {
       if (end !== offset || lastId !== null) save(end, lastId, null);
@@ -290,7 +318,7 @@ export function createClaudeCodeAdapter(options: ClaudeCodeAdapterOptions = {}):
     source: SOURCE,
 
     async ingest(ctx) {
-      const result: IngestResult = { turns: [], threads: [] };
+      const result: IngestResult = { turns: [], threads: [], cursors: [] };
       for (const path of listSessionFiles()) {
         try {
           await ingestFile(ctx, path, result);
@@ -329,10 +357,11 @@ export function createClaudeCodeAdapter(options: ClaudeCodeAdapterOptions = {}):
   };
 }
 
-function statMtime(path: string): number {
+function statFile(path: string): { size: number; mtimeMs: number } {
   const fd = openSync(path, "r");
   try {
-    return fstatSync(fd).mtimeMs;
+    const { size, mtimeMs } = fstatSync(fd);
+    return { size, mtimeMs };
   } finally {
     closeSync(fd);
   }
