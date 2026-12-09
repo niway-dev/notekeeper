@@ -3,16 +3,50 @@
 /* Atomic CSS for the StyleX styles of this app and of web-ui, written by the PostCSS plugin. */
 @stylex;
 
-/* Minimal reset. Colors come from the theme variables in @notekeeper/tokens. */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+/* Minimal reset, inside the `reset` layer so it never beats StyleX. Colors come from the theme
+   variables in @notekeeper/tokens. */
+@layer reset {
+  :root {
+    --nk-ok: #0a7d55;
+    --nk-ok-bg: #e4f5ed;
+    --nk-warn: #8a5a00;
+    --nk-warn-bg: #fff3d6;
+    --nk-warn-line: #c98f12;
+    --nk-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif;
+    --nk-mono: "Geist Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
 
-body {
-  margin: 0;
-  font-family: "Inter Variable", sans-serif;
-  background: var(--background);
-  color: var(--foreground);
+  .dark {
+    --nk-ok: #4ade9f;
+    --nk-ok-bg: #0f2a21;
+    --nk-warn: #f2c35b;
+    --nk-warn-bg: #2b2208;
+    --nk-warn-line: #b8892a;
+  }
+
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    font-family: "Inter Variable", sans-serif;
+    background: var(--background);
+    color: var(--foreground);
+  }
 }
