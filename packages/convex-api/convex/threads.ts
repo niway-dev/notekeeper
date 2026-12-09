@@ -38,10 +38,17 @@ export const list = query({
         if (thread.archived !== (args.archived ?? false)) return false;
         if (needle === "") return true;
         return (
-          thread.title.toLowerCase().includes(needle) || thread.brief.toLowerCase().includes(needle)
+          thread.title.toLowerCase().includes(needle) ||
+          thread.brief.toLowerCase().includes(needle) ||
+          (thread.itemsSearchText ?? "").toLowerCase().includes(needle)
         );
       })
-      .slice(0, LIST_LIMIT);
+      .slice(0, LIST_LIMIT)
+      .map((thread) => ({
+        ...thread,
+        openQuestionsCount: thread.openQuestionsCount ?? 0,
+        confirmedDecisionsCount: thread.confirmedDecisionsCount ?? 0,
+      }));
   },
 });
 
@@ -63,6 +70,17 @@ export const requestRefresh = mutation({
     const thread = await findThread(ctx, args.canonicalThreadId);
     if (thread === null) throw new ConvexError("thread_not_found");
     await ctx.db.patch(thread._id, { refreshRequestedAt: Date.now() });
+  },
+});
+
+export const setArchived = mutation({
+  args: { token: v.string(), canonicalThreadId: v.string(), archived: v.boolean() },
+  handler: async (ctx, args) => {
+    assertToken(args.token);
+    const thread = await findThread(ctx, args.canonicalThreadId);
+    if (thread === null) throw new ConvexError("thread_not_found");
+    await ctx.db.patch(thread._id, { archived: args.archived, updatedAt: Date.now() });
+    return { archived: args.archived };
   },
 });
 

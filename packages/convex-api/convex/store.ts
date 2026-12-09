@@ -9,6 +9,9 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 
 type Ctx = QueryCtx | MutationCtx;
 
+/** Upper bound on the denormalized `threads.itemsSearchText`. */
+const ITEMS_SEARCH_TEXT_LIMIT = 8000;
+
 /** Converts a stored row into the domain `MemoryItem` shape the daemon and the web app share. */
 export function rowToItem(row: Doc<"memoryItems">): MemoryItem {
   return {
@@ -188,6 +191,15 @@ export async function applyPatchToThread(
     brief: next.brief,
     stateVersion: next.stateVersion,
     updatedAt: next.updatedAt,
+    openQuestionsCount: next.items.filter((i) => i.kind === "open_question" && i.status === "open")
+      .length,
+    confirmedDecisionsCount: next.items.filter(
+      (i) => i.kind === "decision" && i.status === "confirmed",
+    ).length,
+    itemsSearchText: next.items
+      .map((i) => i.text)
+      .join("\n")
+      .slice(0, ITEMS_SEARCH_TEXT_LIMIT),
     ...(humanBrief ? { briefEditedByHuman: true, briefEditedAtVersion: next.stateVersion } : {}),
   });
   return { stateVersion: next.stateVersion, appliedCount, skippedCount };
