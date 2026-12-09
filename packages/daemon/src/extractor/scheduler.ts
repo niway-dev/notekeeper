@@ -51,6 +51,8 @@ export interface SchedulerOptions {
   cooldownMs?: number;
   breakerThreshold?: number;
   breakerPauseMs?: number;
+  /** Max concurrent extractor subprocesses across all threads. Default: 2. */
+  maxConcurrent?: number;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => SchedulerTimer;
   clearTimer?: (handle: SchedulerTimer) => void;
@@ -61,7 +63,7 @@ export interface ExtractionScheduler {
   notifyTurn(canonicalThreadId: string): void;
   /** Bypasses the idle debounce and the cooldown; the circuit breaker still applies. */
   refresh(canonicalThreadId: string): Promise<RunOutcome>;
-  /** Resolves when no extraction is in flight. */
+  /** Resolves when no extraction is in flight or queued. */
   whenIdle(): Promise<void>;
   dispose(): void;
 }
@@ -71,6 +73,10 @@ export const DEFAULT_TURN_CEILING = 4;
 export const DEFAULT_COOLDOWN_MS = 15_000;
 export const DEFAULT_BREAKER_THRESHOLD = 3;
 export const DEFAULT_BREAKER_PAUSE_MS = 5 * 60_000;
+export const DEFAULT_MAX_CONCURRENT = 2;
+
+/** A queued thread keeps its strongest trigger; only `manual` outranks recency. */
+const TRIGGER_RANK: Record<RunTrigger, number> = { idle: 0, ceiling: 1, manual: 2 };
 
 function toNormalizedTurn(turn: TurnRow, thread: ThreadRow): NormalizedTurn {
   return {
@@ -103,6 +109,9 @@ export function createExtractionScheduler(opts: SchedulerOptions): ExtractionSch
   const cooldownMs = opts.cooldownMs ?? DEFAULT_COOLDOWN_MS;
   const breakerThreshold = opts.breakerThreshold ?? DEFAULT_BREAKER_THRESHOLD;
   const breakerPauseMs = opts.breakerPauseMs ?? DEFAULT_BREAKER_PAUSE_MS;
+  const maxConcurrent = Number.isFinite(opts.maxConcurrent)
+    ? Math.max(1, Math.floor(opts.maxConcurrent!))
+    : DEFAULT_MAX_CONCURRENT;
   const clock = opts.now ?? (() => Date.now());
   const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearTimer = opts.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
@@ -111,6 +120,11 @@ export function createExtractionScheduler(opts: SchedulerOptions): ExtractionSch
 
   const inFlight = new Map<string, Promise<RunOutcome>>();
   const timers = new Map<string, SchedulerTimer>();
+  /** Threads waiting for a free slot; one entry per thread, Map order is insertion order. */
+  const pendingQueue = new Map<
+    string,
+    { trigger: RunTrigger; deferred: Array<(outcome: RunOutcome) => void> }
+  >();
   let disposed = false;
 
   const clearThreadTimer = (id: string) => {
@@ -290,10 +304,7 @@ export function createExtractionScheduler(opts: SchedulerOptions): ExtractionSch
     };
   };
 
-  const run = (id: string, trigger: RunTrigger): Promise<RunOutcome> => {
-    const existing = inFlight.get(id);
-    if (existing) return Promise.resolve({ status: "skipped", reason: "in_flight" });
-    clearThreadTimer(id);
+  const startRun = (id: string, trigger: RunTrigger): Promise<RunOutcome> => {
     const promise = execute(id, trigger)
       .catch(
         (error): RunOutcome => ({
@@ -304,13 +315,57 @@ export function createExtractionScheduler(opts: SchedulerOptions): ExtractionSch
       )
       .finally(() => {
         inFlight.delete(id);
+        drainQueue();
         // Turns that arrived during the run (or a failed run) get a fresh debounce.
-        if (!disposed && !timers.has(id) && db.turns.listUnextracted(id).length > 0) {
+        if (
+          !disposed &&
+          !timers.has(id) &&
+          !pendingQueue.has(id) &&
+          db.turns.listUnextracted(id).length > 0
+        ) {
           schedule(id, idleMs, "idle");
         }
       });
     inFlight.set(id, promise);
     return promise;
+  };
+
+  /** Starts queued threads while slots are free: manual first, then newest last_turn_at. */
+  const drainQueue = () => {
+    while (!disposed && inFlight.size < maxConcurrent && pendingQueue.size > 0) {
+      let nextId: string | undefined;
+      let nextManual = false;
+      let nextRecency = -1;
+      for (const [id, entry] of pendingQueue) {
+        const manual = entry.trigger === "manual";
+        const recency = db.threads.get(id)?.last_turn_at ?? 0;
+        if (
+          nextId === undefined ||
+          (manual && !nextManual) ||
+          (manual === nextManual && recency > nextRecency)
+        ) {
+          nextId = id;
+          nextManual = manual;
+          nextRecency = recency;
+        }
+      }
+      const entry = pendingQueue.get(nextId!)!;
+      pendingQueue.delete(nextId!);
+      void startRun(nextId!, entry.trigger).then((outcome) => {
+        for (const resolve of entry.deferred) resolve(outcome);
+      });
+    }
+  };
+
+  const run = (id: string, trigger: RunTrigger): Promise<RunOutcome> => {
+    if (inFlight.has(id)) return Promise.resolve({ status: "skipped", reason: "in_flight" });
+    if (disposed) return Promise.resolve({ status: "skipped", reason: "paused" });
+    clearThreadTimer(id);
+    if (inFlight.size < maxConcurrent) return startRun(id, trigger);
+    const entry = pendingQueue.get(id) ?? { trigger, deferred: [] };
+    if (TRIGGER_RANK[trigger] > TRIGGER_RANK[entry.trigger]) entry.trigger = trigger;
+    pendingQueue.set(id, entry);
+    return new Promise((resolve) => entry.deferred.push(resolve));
   };
 
   return {
@@ -320,15 +375,26 @@ export function createExtractionScheduler(opts: SchedulerOptions): ExtractionSch
         void run(id, "ceiling");
         return;
       }
+      // A queued thread already has a pending run; an idle timer would only duplicate it.
+      if (pendingQueue.has(id)) return;
       schedule(id, idleMs, "idle");
     },
     refresh: (id) => run(id, "manual"),
     async whenIdle() {
-      while (inFlight.size > 0) await Promise.allSettled(inFlight.values());
+      while (inFlight.size > 0 || (!disposed && pendingQueue.size > 0)) {
+        if (inFlight.size === 0) drainQueue();
+        await Promise.allSettled(inFlight.values());
+        await Promise.resolve();
+      }
     },
     dispose() {
       disposed = true;
       for (const id of Array.from(timers.keys())) clearThreadTimer(id);
+      const waiting = Array.from(pendingQueue.values());
+      pendingQueue.clear();
+      for (const entry of waiting) {
+        for (const resolve of entry.deferred) resolve({ status: "skipped", reason: "paused" });
+      }
     },
   };
 }

@@ -277,3 +277,248 @@ describe("atomic commit", () => {
     expect(runs()).toEqual([{ status: "failed", error_message: "parse error" }]);
   });
 });
+
+describe("global concurrency cap", () => {
+  interface Held {
+    id: string;
+    release: () => void;
+    fail: (error: Error) => void;
+  }
+
+  let active: number;
+  let peak: number;
+  let started: string[];
+  let held: Map<string, Held>;
+  let capped: ExtractionScheduler;
+
+  const makeCapped = (maxConcurrent?: number) => {
+    let runSeq = 0;
+    capped = createExtractionScheduler({
+      db,
+      newId: () => `capped-run-${++runSeq}`,
+      provider: "fake",
+      model: "fake-model",
+      now: clock.now,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      ...(maxConcurrent === undefined ? {} : { maxConcurrent }),
+      runExtraction: ({ input }) =>
+        new Promise<ExtractionRunResult>((resolve, reject) => {
+          const id = input.canonicalThreadId;
+          started.push(id);
+          active++;
+          peak = Math.max(peak, active);
+          held.set(id, {
+            id,
+            release: () => {
+              active--;
+              resolve(okResult([addOp(started.length)]));
+            },
+            fail: (error) => {
+              active--;
+              reject(error);
+            },
+          });
+        }),
+    });
+  };
+
+  const addThread = (id: string, lastTurnAt: number) =>
+    db.threads.upsert({
+      canonical_thread_id: id,
+      source: "t3code",
+      native_id: id,
+      repo_key: "github.com/acme/repo",
+      workspace_path: null,
+      branch: "main",
+      title: id,
+      machine_id: "m1",
+      archived: 0,
+      last_turn_at: lastTurnAt,
+    });
+
+  const addTurnsTo = (id: string, count: number, notify = true) => {
+    for (let n = 1; n <= count; n++) {
+      db.turns.insertIfAbsent({
+        turn_id: `${id}-turn-${n}`,
+        canonical_thread_id: id,
+        user_message_id: `${id}-u-${n}`,
+        user_text: "hi",
+        assistant_message_id: `${id}-a-${n}`,
+        assistant_text: "hello",
+        assistant_model: null,
+        turn_created_at: n,
+      });
+      if (notify) capped.notifyTurn(id);
+    }
+  };
+
+  const releaseRun = async (id: string) => {
+    const entry = held.get(id);
+    if (!entry) throw new Error(`${id} is not running`);
+    held.delete(id);
+    entry.release();
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  beforeEach(() => {
+    active = 0;
+    peak = 0;
+    started = [];
+    held = new Map();
+    makeCapped(2);
+  });
+
+  it("never runs more than maxConcurrent extractions at once and drains the rest", async () => {
+    const threads = ["a", "b", "c", "d", "e"];
+    threads.forEach((id, i) => addThread(id, (i + 1) * 10));
+    for (const id of threads) addTurnsTo(id, 4);
+
+    expect(started).toEqual(["a", "b"]);
+    expect(peak).toBe(2);
+
+    for (let i = 0; i < 5; i++) {
+      const [next] = [...held.keys()];
+      await releaseRun(next!);
+    }
+    await capped.whenIdle();
+    expect(started.length).toBe(5);
+    expect(new Set(started)).toEqual(new Set(threads));
+    expect(peak).toBe(2);
+  });
+
+  it("drains the queue newest last_turn_at first", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("old", 30);
+    addThread("mid", 50);
+    addThread("new", 90);
+    for (const id of ["a", "b", "old", "new", "mid"]) addTurnsTo(id, 4);
+    expect(started).toEqual(["a", "b"]);
+
+    await releaseRun("a");
+    expect(started).toEqual(["a", "b", "new"]);
+    await releaseRun("b");
+    expect(started).toEqual(["a", "b", "new", "mid"]);
+    await releaseRun("new");
+    expect(started).toEqual(["a", "b", "new", "mid", "old"]);
+    await releaseRun("mid");
+    await releaseRun("old");
+    await capped.whenIdle();
+  });
+
+  it("runs a queued manual refresh ahead of newer queued automatic runs", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("stale", 1);
+    addThread("fresh", 99);
+    addTurnsTo("a", 4);
+    addTurnsTo("b", 4);
+    addTurnsTo("fresh", 4);
+    addTurnsTo("stale", 1, false);
+    const manual = capped.refresh("stale");
+    expect(started).toEqual(["a", "b"]);
+
+    await releaseRun("a");
+    expect(started).toEqual(["a", "b", "stale"]);
+    await releaseRun("stale");
+    expect((await manual).status).toBe("succeeded");
+    expect(started).toEqual(["a", "b", "stale", "fresh"]);
+    await releaseRun("b");
+    await releaseRun("fresh");
+    await capped.whenIdle();
+  });
+
+  it("deduplicates a thread queued twice and upgrades it to the stronger trigger", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("q", 1);
+    addThread("newer", 99);
+    addTurnsTo("a", 4);
+    addTurnsTo("b", 4);
+    addTurnsTo("newer", 4);
+    addTurnsTo("q", 4); // queued as a ceiling run
+    const manual = capped.refresh("q"); // upgrades the queued entry to manual
+    expect(await capped.refresh("a")).toEqual({ status: "skipped", reason: "in_flight" });
+
+    await releaseRun("a");
+    expect(started).toEqual(["a", "b", "q"]);
+    await releaseRun("q");
+    expect((await manual).status).toBe("succeeded");
+    await releaseRun("b");
+    await releaseRun("newer");
+    await capped.whenIdle();
+    expect(started.filter((id) => id === "q").length).toBe(1);
+  });
+
+  it("whenIdle waits for queued runs, not only in-flight ones", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("c", 30);
+    for (const id of ["a", "b", "c"]) addTurnsTo(id, 4);
+    let idle = false;
+    void capped.whenIdle().then(() => {
+      idle = true;
+    });
+    await releaseRun("a");
+    await releaseRun("b");
+    expect(idle).toBe(false);
+    await releaseRun("c");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(idle).toBe(true);
+  });
+
+  it("frees the slot when a run fails", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("c", 30);
+    for (const id of ["a", "b", "c"]) addTurnsTo(id, 4);
+    held.get("a")!.fail(new Error("boom"));
+    held.delete("a");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(started).toEqual(["a", "b", "c"]);
+    await releaseRun("b");
+    await releaseRun("c");
+    await capped.whenIdle();
+  });
+
+  it("dispose resolves queued refresh calls as paused and starts nothing new", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("c", 30);
+    addTurnsTo("a", 4);
+    addTurnsTo("b", 4);
+    addTurnsTo("c", 1, false);
+    const queued = capped.refresh("c");
+    capped.dispose();
+    expect(await queued).toMatchObject({ status: "skipped", reason: "paused" });
+
+    await releaseRun("a");
+    await releaseRun("b");
+    await capped.whenIdle();
+    expect(started).toEqual(["a", "b"]);
+  });
+
+  it("clamps a non-positive cap to 1 and falls back to the default for NaN or Infinity", async () => {
+    for (const [cap, expected] of [
+      [0, 1],
+      [-1, 1],
+      [Number.NaN, 2],
+      [Number.POSITIVE_INFINITY, 2],
+    ] as const) {
+      active = 0;
+      peak = 0;
+      started = [];
+      held = new Map();
+      makeCapped(cap);
+      const ids = ["x1", "x2", "x3"].map((id) => `${id}-${cap}`);
+      ids.forEach((id, i) => addThread(id, i + 1));
+      for (const id of ids) addTurnsTo(id, 4);
+      expect(started.length).toBe(expected);
+      for (let i = 0; i < 3; i++) await releaseRun([...held.keys()][0]!);
+      await capped.whenIdle();
+      expect(started.length).toBe(3);
+    }
+  });
+});
