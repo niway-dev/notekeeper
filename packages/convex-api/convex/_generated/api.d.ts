@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as devices from "../devices.js";
 import type * as http from "../http.js";
 import type * as memory from "../memory.js";
 import type * as patches from "../patches.js";
@@ -23,6 +24,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  devices: typeof devices;
   http: typeof http;
   memory: typeof memory;
   patches: typeof patches;

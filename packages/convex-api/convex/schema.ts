@@ -31,6 +31,11 @@ export default defineSchema({
     briefEditedAtVersion: v.optional(v.number()),
     stateVersion: v.number(),
     archived: v.boolean(),
+    /** Denormalized by `applyPatchToThread`; absent on rows written before the read model. */
+    openQuestionsCount: v.optional(v.number()),
+    confirmedDecisionsCount: v.optional(v.number()),
+    /** Item texts joined by newlines, capped at 8000 characters, for substring search. */
+    itemsSearchText: v.optional(v.string()),
     refreshRequestedAt: v.optional(v.number()),
     lastTurnAt: v.number(),
     updatedAt: v.number(),
