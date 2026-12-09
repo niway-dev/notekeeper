@@ -1,0 +1,28 @@
+import { extractThreadMemory, type ExtractorPort } from "@notekeeper/application/working-memory";
+
+import type { NotekeeperDb } from "../db/client";
+import { createClaudeCliExtractor } from "./claude-cli";
+import { createExtractionScheduler, type ExtractionScheduler } from "./scheduler";
+
+export * from "./claude-cli";
+export * from "./scheduler";
+export { EXTRACT_SENTINEL } from "./prompt";
+
+export interface ExtractionRuntimeOptions {
+  db: NotekeeperDb;
+  newId: () => string;
+  /** Defaults to the logged-in Claude CLI (Haiku, low effort). */
+  extractor?: ExtractorPort;
+}
+
+/** Wires the pure extraction use case and an extractor port into the cadence scheduler. */
+export function createExtractionRuntime(options: ExtractionRuntimeOptions): ExtractionScheduler {
+  const extractor = options.extractor ?? createClaudeCliExtractor();
+  return createExtractionScheduler({
+    db: options.db,
+    newId: options.newId,
+    provider: extractor.name,
+    runExtraction: ({ input, now }) =>
+      extractThreadMemory({ extractor, input, now: () => now, newId: options.newId }),
+  });
+}

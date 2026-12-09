@@ -31,7 +31,9 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@notekeeper/domain": "workspace:*"
+    "@notekeeper/application": "workspace:*",
+    "@notekeeper/domain": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^22.14.1",

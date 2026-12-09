@@ -18,13 +18,17 @@
   "module": "./dist/todos.mjs",
   "types": "./dist/todos.d.mts",
   "exports": {
-    ".": "./src/todos/index.ts",
-    "./package.json": "./package.json"
+    "./todos": "./src/todos/index.ts",
+    "./working-memory": "./src/working-memory/index.ts",
+    "./package.json": "./package.json",
+    ".": "./src/todos/index.ts"
   },
   "publishConfig": {
     "exports": {
-      ".": "./dist/todos.mjs",
-      "./package.json": "./package.json"
+      "./todos": "./dist/todos.mjs",
+      "./working-memory": "./dist/working-memory.mjs",
+      "./package.json": "./package.json",
+      ".": "./dist/todos.mjs"
     }
   },
   "scripts": {
@@ -37,10 +41,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@notekeeper/domain": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@notekeeper/domain": "workspace:*",
     "@types/node": "^22.14.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",

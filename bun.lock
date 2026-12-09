@@ -71,10 +71,10 @@
       "name": "@notekeeper/application",
       "version": "1.0.0",
       "dependencies": {
+        "@notekeeper/domain": "workspace:*",
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@notekeeper/domain": "workspace:*",
         "@types/node": "^22.14.1",
         "tsdown": "catalog:",
         "typescript": "catalog:",
@@ -101,7 +101,9 @@
       "name": "@notekeeper/daemon",
       "version": "1.0.0",
       "dependencies": {
+        "@notekeeper/application": "workspace:*",
         "@notekeeper/domain": "workspace:*",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@types/node": "^22.14.1",
