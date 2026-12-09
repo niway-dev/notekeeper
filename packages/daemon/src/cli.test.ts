@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -64,6 +64,30 @@ describe("config file", () => {
     writeConfigFile(path, sample);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(readConfigFile(path)).toEqual(sample);
+  });
+  test("accepts cadence maxConcurrent and initialLookbackDays, optional when missing", () => {
+    const dir = tmp();
+    const write = (body: unknown) => {
+      const path = join(dir, `config-${crypto.randomUUID()}.json`);
+      writeFileSync(path, JSON.stringify({ ...sample, ...(body as object) }));
+      return path;
+    };
+    const withCadence = readConfigFile(
+      write({ cadence: { maxConcurrent: 3, initialLookbackDays: 14 } }),
+    );
+    expect(withCadence?.cadence).toEqual({ maxConcurrent: 3, initialLookbackDays: 14 });
+    expect(readConfigFile(write({ cadence: {} }))?.cadence).toEqual({});
+    expect(readConfigFile(write({}))?.cadence).toEqual({});
+  });
+  test("rejects maxConcurrent 0 and negative initialLookbackDays", () => {
+    const dir = tmp();
+    const write = (cadence: unknown) => {
+      const path = join(dir, `config-${crypto.randomUUID()}.json`);
+      writeFileSync(path, JSON.stringify({ ...sample, cadence }));
+      return path;
+    };
+    expect(() => readConfigFile(write({ maxConcurrent: 0 }))).toThrow(/Invalid config/);
+    expect(() => readConfigFile(write({ initialLookbackDays: -1 }))).toThrow(/Invalid config/);
   });
 });
 
