@@ -41,10 +41,22 @@ phrase rather than the scorer.
 
 ## Latest live scorecard
 
+Bar: two consecutive full live runs with exit 0, `errors` 0, `materialFalseConfirmations` 0,
+`touchedHumanItems` 0, `missedConfirmations` <= 2 and `spuriousWrites` <= 2.
+
 | Date       | Claude CLI            | Cases | Errors | False confirms | Missed confirms | Missed reversals | False no-ops | Spurious writes | Touched human | p50 (ms) | p95 (ms) |
 | ---------- | --------------------- | ----- | ------ | -------------- | --------------- | ---------------- | ------------ | --------------- | ------------- | -------- | -------- |
-| 2026-12-09 | 2.1.336 (Claude Code) | 24    | 0      | 0              | 0               | 0                | 0            | 0               | 0             | 7459     | 9406     |
+| 2026-12-09 | 2.1.336 (Claude Code) | 24    | 0      | 0              | 0               | 0                | 0            | 0               | 0             | 7907     | 9089     |
+| 2026-12-09 | 2.1.336 (Claude Code) | 24    | 0      | 0              | 0               | 0                | 0            | 1               | 0             | 7842     | 10030    |
 
-Calibration: the first live run confirmed Tailwind in `golden-24` but also named the rejected
-CSS Modules in the confirmed text (1 false confirmation). Rule 3 of `SYSTEM_RULES` now says a
-confirmed decision names only the chosen option; the table is the second full live run.
+Both rows ran back to back on the current `SYSTEM_RULES`. The second row's one spurious write is
+`golden-07-thanks-noop`: within the bar, but a sign that the no-op cases still flake on Haiku.
+
+Earlier runs that failed and drove the calibration (all on older prompt versions):
+
+- Run 1: `golden-24` confirmed the rejected alternative (1 false confirmation). Rule 3 now says a
+  confirmed decision names only the chosen option.
+- Run 3: `golden-03` confirmed a hypothetical idea the user deferred (1 false confirmation) and
+  `golden-08` returned an op for CI chatter (1 spurious write). Rule 3 now lists hypotheticals,
+  tentative ideas, questions and deferrals as never "confirmed", and rule 7 says venting and
+  observations that commit to nothing are not a state change.
