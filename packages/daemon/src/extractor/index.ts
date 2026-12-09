@@ -20,7 +20,7 @@ export interface ExtractionRuntimeOptions {
   /** Called after a run committed a patch to the outbox. */
   onCommit?: (canonicalThreadId: string) => void;
   /** Cadence overrides; unset fields keep the scheduler defaults. */
-  cadence?: Pick<SchedulerOptions, "idleMs" | "turnCeiling" | "cooldownMs">;
+  cadence?: Pick<SchedulerOptions, "idleMs" | "turnCeiling" | "cooldownMs" | "maxConcurrent">;
 }
 
 /** Wires the pure extraction use case and an extractor port into the cadence scheduler. */

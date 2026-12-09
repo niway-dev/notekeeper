@@ -16,6 +16,8 @@ export const CliConfigSchema = z.object({
       idleMs: z.number().int().positive().optional(),
       turnCeiling: z.number().int().positive().optional(),
       cooldownMs: z.number().int().nonnegative().optional(),
+      maxConcurrent: z.number().int().positive().optional(),
+      initialLookbackDays: z.number().int().nonnegative().optional(),
     })
     .default({}),
 });
