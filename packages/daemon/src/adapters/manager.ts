@@ -67,19 +67,28 @@ export function createAdapterManager(options: AdapterManagerOptions): AdapterMan
     return owned;
   }
 
-  /** Writes threads first (turns reference them by foreign key), then the turns. */
+  /**
+   * Writes threads first (turns reference them by foreign key), then the turns, then the cursors,
+   * all in one transaction: a failure leaves the cursors where they were.
+   */
   function persist(result: IngestResult, touched: Set<string>): number {
-    return db.raw.transaction(() => {
+    // Collected locally and merged only after the commit: a rolled-back pass must not notify.
+    const inserted = new Set<string>();
+    const count = db.raw.transaction(() => {
+      inserted.clear();
       for (const thread of result.threads) db.threads.upsert(toThreadRow(thread, machineId));
-      let inserted = 0;
+      let n = 0;
       for (const turn of result.turns) {
         if (db.turns.insertIfAbsent(toNewTurn(turn))) {
-          inserted += 1;
-          touched.add(turn.canonicalThreadId);
+          n += 1;
+          inserted.add(turn.canonicalThreadId);
         }
       }
-      return inserted;
+      for (const cursor of result.cursors) db.cursors.upsert(cursor);
+      return n;
     })();
+    for (const id of inserted) touched.add(id);
+    return count;
   }
 
   async function runPass(): Promise<RunOnceResult> {
@@ -162,7 +171,7 @@ function toThreadRow(meta: ThreadMeta, machineId: string): Omit<ThreadRow, "upda
     branch: meta.branch,
     title: meta.title,
     machine_id: machineId,
-    archived: 0,
+    archived: meta.archived ? 1 : 0,
     last_turn_at: meta.lastTurnAt,
   };
 }

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { openDb, type NotekeeperDb } from "../db/client";
 import { T3Fixture } from "../__fixtures__/t3-statev2.fixture";
-import { createT3CodeAdapter } from "./t3code";
+import { createT3CodeAdapter, type T3CodeAdapterOptions } from "./t3code";
 import type { AdapterContext, SourceAdapter } from "./types";
 
 let dir: string;
@@ -14,8 +14,15 @@ let db: NotekeeperDb;
 let logs: Array<{ level: string; message: string }>;
 
 const resolveRepoKey = (root: string) => `test:${root.split("/").pop()}`;
-const makeAdapter = (): SourceAdapter =>
-  createT3CodeAdapter({ userdataDir: dir, resolveRepoKey, pollMs: 50 });
+// Fixture runs are dated 2026-02-01; lookback is disabled unless a test opts in.
+const makeAdapter = (extra: Partial<T3CodeAdapterOptions> = {}): SourceAdapter =>
+  createT3CodeAdapter({
+    userdataDir: dir,
+    resolveRepoKey,
+    pollMs: 50,
+    initialLookbackMs: 0,
+    ...extra,
+  });
 
 const makeCtx = (): AdapterContext => ({
   db,
@@ -36,7 +43,7 @@ function buffer(result: Awaited<ReturnType<SourceAdapter["ingest"]>>): void {
       branch: t.branch,
       title: t.title,
       machine_id: "m1",
-      archived: 0,
+      archived: t.archived ? 1 : 0,
       last_turn_at: t.lastTurnAt,
     });
   }
@@ -52,6 +59,7 @@ function buffer(result: Awaited<ReturnType<SourceAdapter["ingest"]>>): void {
       turn_created_at: t.userMessage.createdAt,
     });
   }
+  for (const c of result.cursors) db.cursors.upsert(c);
 }
 
 beforeEach(() => {
@@ -305,7 +313,7 @@ describe("t3code adapter", () => {
     try {
       const adapter = createT3CodeAdapter({ userdataDir: empty, resolveRepoKey });
       const ctx = makeCtx();
-      expect(await adapter.ingest(ctx)).toEqual({ turns: [], threads: [] });
+      expect(await adapter.ingest(ctx)).toEqual({ turns: [], threads: [], cursors: [] });
       expect((await adapter.ownedSessionIds!(ctx)).size).toBe(0);
       const warns = logs.filter((l) => l.level === "warn");
       expect(warns).toHaveLength(1);
@@ -348,5 +356,139 @@ describe("t3code adapter", () => {
     stop();
     await Bun.sleep(150);
     expect(calls).toBe(before);
+  });
+
+  describe("atomic cursors, initial lookback and archived state", () => {
+    const DAY = 86_400_000;
+    const now = () => Date.parse("2026-02-10T00:00:00.000Z");
+
+    it("returns its cursor in the result and never writes the cursors table itself", async () => {
+      fx.addExchange({
+        threadId: "th1",
+        runId: "run1",
+        ordinal: 1,
+        model: "m",
+        at: "2026-02-01T10:00:00.000Z",
+        user: "q",
+        final: "a",
+      });
+      const result = await makeAdapter().ingest(makeCtx());
+      expect(result.cursors).toHaveLength(1);
+      expect(result.cursors[0]).toMatchObject({
+        source: "t3code",
+        last_timestamp: "2026-02-01T10:00:02.000Z",
+        last_id: "run1",
+      });
+      expect(db.raw.query("SELECT COUNT(*) AS n FROM cursors").get()).toEqual({ n: 0 });
+    });
+
+    it("on an empty cursor skips runs older than the lookback window and ingests recent ones", async () => {
+      fx.addExchange({
+        threadId: "th1",
+        runId: "old",
+        ordinal: 1,
+        model: "m",
+        at: "2026-01-20T10:00:00.000Z",
+        user: "old q",
+        final: "old a",
+      });
+      fx.addExchange({
+        threadId: "th1",
+        runId: "recent",
+        ordinal: 2,
+        model: "m",
+        at: "2026-02-08T10:00:00.000Z",
+        user: "recent q",
+        final: "recent a",
+      });
+      const result = await makeAdapter({ initialLookbackMs: 7 * DAY, now }).ingest(makeCtx());
+      expect(result.turns.map((t) => t.turnId)).toEqual(["t3code:recent"]);
+    });
+
+    it("emits an anchor cursor at the window start when nothing is recent, so the window stops sliding", async () => {
+      fx.addExchange({
+        threadId: "th1",
+        runId: "old",
+        ordinal: 1,
+        model: "m",
+        at: "2026-01-20T10:00:00.000Z",
+        user: "old q",
+        final: "old a",
+      });
+      const adapter = makeAdapter({ initialLookbackMs: 7 * DAY, now });
+      const result = await adapter.ingest(makeCtx());
+      expect(result.turns).toHaveLength(0);
+      expect(result.cursors).toHaveLength(1);
+      expect(result.cursors[0]?.last_timestamp).toBe("2026-02-03T00:00:00.000Z");
+      buffer(result);
+
+      // A later pass resumes from the anchor even though `now` has moved on.
+      const later = makeAdapter({ initialLookbackMs: 7 * DAY, now: () => now() + 30 * DAY });
+      fx.addExchange({
+        threadId: "th1",
+        runId: "mid",
+        ordinal: 2,
+        model: "m",
+        at: "2026-02-05T10:00:00.000Z",
+        user: "mid q",
+        final: "mid a",
+      });
+      const next = await later.ingest(makeCtx());
+      expect(next.turns.map((t) => t.turnId)).toEqual(["t3code:mid"]);
+    });
+
+    it("ignores the lookback when a cursor already exists", async () => {
+      fx.addExchange({
+        threadId: "th1",
+        runId: "old",
+        ordinal: 1,
+        model: "m",
+        at: "2026-01-20T10:00:00.000Z",
+        user: "old q",
+        final: "old a",
+      });
+      db.cursors.upsert({
+        source: "t3code",
+        cursor_key: "statev2",
+        file_path: "x",
+        byte_offset: 0,
+        last_timestamp: "2026-01-01T00:00:00.000Z",
+        last_id: null,
+        mtime_ms: 0,
+      });
+      const result = await makeAdapter({ initialLookbackMs: 7 * DAY, now }).ingest(makeCtx());
+      expect(result.turns.map((t) => t.turnId)).toEqual(["t3code:old"]);
+    });
+
+    it("marks threads with archived_at as archived and others as not", async () => {
+      fx.addThread({
+        id: "th2",
+        projectId: "p1",
+        title: "Archived",
+        archivedAt: "2026-02-02T00:00:00.000Z",
+      });
+      fx.addExchange({
+        threadId: "th1",
+        runId: "r1",
+        ordinal: 1,
+        model: "m",
+        at: "2026-02-01T10:00:00.000Z",
+        user: "q",
+        final: "a",
+      });
+      fx.addExchange({
+        threadId: "th2",
+        runId: "r2",
+        ordinal: 1,
+        model: "m",
+        at: "2026-02-01T11:00:00.000Z",
+        user: "q",
+        final: "a",
+      });
+      const result = await makeAdapter().ingest(makeCtx());
+      const byId = new Map(result.threads.map((t) => [t.nativeId, t.archived]));
+      expect(byId.get("th1")).toBe(false);
+      expect(byId.get("th2")).toBe(true);
+    });
   });
 });

@@ -8,7 +8,13 @@ import type { NormalizedTurn } from "@notekeeper/domain/working-memory";
 import { openDb } from "../db/client";
 import type { NotekeeperDb } from "../db/client";
 import { createAdapterManager } from "./manager";
-import type { AdapterContext, IngestResult, SourceAdapter, ThreadMeta } from "./types";
+import type {
+  AdapterContext,
+  CursorUpdate,
+  IngestResult,
+  SourceAdapter,
+  ThreadMeta,
+} from "./types";
 
 type Source = SourceAdapter["source"];
 type LogEntry = { level: string; message: string };
@@ -60,7 +66,7 @@ function turn(source: Source, nativeId: string, n: number): NormalizedTurn {
 
 function resultFor(source: Source, nativeId: string, turns = 1): IngestResult {
   const turnList = Array.from({ length: turns }, (_, i) => turn(source, nativeId, i + 1));
-  return { threads: [thread(source, nativeId)], turns: turnList };
+  return { threads: [thread(source, nativeId)], turns: turnList, cursors: [] };
 }
 
 interface FakeOptions {
@@ -180,6 +186,90 @@ test("threads are written before their turns, with machine_id set", async () => 
   expect(row?.repo_key).toBe("github.com/acme/demo");
   expect(row?.native_id).toBe("t1");
   expect(row?.archived).toBe(0);
+});
+
+function cursorFor(source: Source, key: string): CursorUpdate {
+  return {
+    source,
+    cursor_key: key,
+    file_path: `/tmp/${key}`,
+    byte_offset: 10,
+    last_timestamp: null,
+    last_id: null,
+    mtime_ms: 0,
+  };
+}
+
+test("a failed persist rolls back threads, turns and cursors together", async () => {
+  db.raw.run(
+    "CREATE TRIGGER fail_turns BEFORE INSERT ON turns_buffer BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+  );
+  const adapter = fakeAdapter({
+    source: "t3code",
+    ingest: async () => ({
+      ...resultFor("t3code", "t1", 1),
+      cursors: [cursorFor("t3code", "k1")],
+    }),
+  });
+  const manager = createAdapterManager({ db, machineId: "machine-a", adapters: [adapter], log });
+  await manager.runOnce();
+
+  expect(db.cursors.get("t3code", "k1")).toBeNull();
+  expect(db.threads.get("t3code:t1")).toBeNull();
+  expect(countTurns()).toBe(0);
+  expect(logs.some((l) => l.level === "error" && l.message.includes("disk full"))).toBe(true);
+});
+
+test("a rolled-back pass does not notify onIngested", async () => {
+  db.raw.run(
+    "CREATE TRIGGER fail_turns BEFORE INSERT ON cursors BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+  );
+  const adapter = fakeAdapter({
+    source: "t3code",
+    ingest: async () => ({
+      ...resultFor("t3code", "t1", 1),
+      cursors: [cursorFor("t3code", "k1")],
+    }),
+  });
+  const notified: string[][] = [];
+  const manager = createAdapterManager({
+    db,
+    machineId: "machine-a",
+    adapters: [adapter],
+    log,
+    onIngested: (ids) => notified.push(ids),
+  });
+  await manager.runOnce();
+
+  expect(countTurns()).toBe(0);
+
+  expect(notified.flat()).toEqual([]);
+});
+
+test("cursors returned with zero turns are still committed", async () => {
+  const adapter = fakeAdapter({
+    source: "claude-code",
+    ingest: async () => ({ threads: [], turns: [], cursors: [cursorFor("claude-code", "k2")] }),
+  });
+  const manager = createAdapterManager({ db, machineId: "machine-a", adapters: [adapter], log });
+  await manager.runOnce();
+
+  expect(db.cursors.get("claude-code", "k2")?.byte_offset).toBe(10);
+  expect(logs).toEqual([]);
+});
+
+test("archived thread metadata persists as archived = 1", async () => {
+  const adapter = fakeAdapter({
+    source: "t3code",
+    ingest: async () => {
+      const base = resultFor("t3code", "t1");
+      return { ...base, threads: base.threads.map((t) => ({ ...t, archived: true })) };
+    },
+  });
+  const manager = createAdapterManager({ db, machineId: "machine-a", adapters: [adapter], log });
+  await manager.runOnce();
+
+  expect(db.threads.get("t3code:t1")?.archived).toBe(1);
 });
 
 test("a second runOnce over the same results inserts zero turns", async () => {

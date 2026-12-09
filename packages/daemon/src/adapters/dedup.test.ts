@@ -7,12 +7,20 @@ import { openDb } from "../db/client";
 import type { NotekeeperDb } from "../db/client";
 import { createClaudeCodeAdapter } from "./claude-code";
 import { createRepoKeyResolver } from "./repo-key";
+import type { AdapterContext, IngestResult, SourceAdapter } from "./types";
 
 const SESSION = "11111111-aaaa-4bbb-8ccc-000000000001";
 const fixture = readFileSync(
   new URL("../__fixtures__/claude-session.jsonl", import.meta.url),
   "utf8",
 );
+
+/** Ingests, then commits the returned cursors the way the manager does. */
+async function run(adapter: SourceAdapter, context: AdapterContext): Promise<IngestResult> {
+  const result = await adapter.ingest(context);
+  for (const cursor of result.cursors) db.cursors.upsert(cursor);
+  return result;
+}
 
 let root: string;
 let db: NotekeeperDb;
@@ -39,10 +47,10 @@ test("a sessionId owned by T3 Code yields zero Claude Code turns, now and on lat
   const owned = new Set([SESSION]);
   const ctx = { db, machineId: "m", ownedProviderSessionIds: owned, log: () => {} };
 
-  const first = await adapter.ingest(ctx);
+  const first = await run(adapter, ctx);
   expect(first.turns).toHaveLength(0);
   expect(first.threads).toHaveLength(0);
-  expect((await adapter.ingest(ctx)).turns).toHaveLength(0);
+  expect((await run(adapter, ctx)).turns).toHaveLength(0);
   expect(db.threads.get(`claude-code:${SESSION}`)).toBeNull();
 });
 
@@ -52,6 +60,6 @@ test("the same session is ingested exactly once when it is not owned", async () 
     repoKeys: createRepoKeyResolver({ spawn: async () => null }),
   });
   const ctx = { db, machineId: "m", ownedProviderSessionIds: new Set<string>(), log: () => {} };
-  expect((await adapter.ingest(ctx)).turns).toHaveLength(2);
-  expect((await adapter.ingest(ctx)).turns).toHaveLength(0);
+  expect((await run(adapter, ctx)).turns).toHaveLength(2);
+  expect((await run(adapter, ctx)).turns).toHaveLength(0);
 });
