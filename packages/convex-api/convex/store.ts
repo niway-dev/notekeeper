@@ -54,6 +54,50 @@ export async function humanEditedItemsSince(
   return rows.filter((row) => row.editedByHuman && row.version > knownStateVersion).map(rowToItem);
 }
 
+/**
+ * Ids a human removed after the version the caller already knows about.
+ * Removals leave no row behind, so they are read back from the human patch log.
+ * An id that exists again (re-added later) is not reported.
+ */
+export async function humanRemovedItemIdsSince(
+  ctx: Ctx,
+  canonicalThreadId: string,
+  knownStateVersion: number,
+): Promise<string[]> {
+  const patches = await ctx.db
+    .query("memoryPatches")
+    .withIndex("byThreadCreated", (q) => q.eq("canonicalThreadId", canonicalThreadId))
+    .collect();
+  const removed = new Set<string>();
+  for (const row of patches) {
+    if (row.actor !== "human") continue;
+    if (row.stateVersion === undefined || row.stateVersion <= knownStateVersion) continue;
+    let ops: unknown;
+    try {
+      ops = JSON.parse(row.opsJson);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(ops)) continue;
+    for (const op of ops) {
+      if (op?.op === "remove" && typeof op.itemId === "string") removed.add(op.itemId);
+    }
+  }
+  if (removed.size === 0) return [];
+  for (const row of await loadItemRows(ctx, canonicalThreadId)) removed.delete(row.itemId);
+  return [...removed].sort();
+}
+
+/** The human-edited brief, when it changed after the version the caller already knows about. */
+export function humanBriefSince(
+  thread: Doc<"threads"> | null,
+  knownStateVersion: number,
+): { brief: string; editedByHuman: true } | null {
+  if (thread === null || thread.briefEditedByHuman !== true) return null;
+  const editedAt = thread.briefEditedAtVersion ?? thread.stateVersion;
+  return editedAt > knownStateVersion ? { brief: thread.brief, editedByHuman: true } : null;
+}
+
 export interface ApplyOutcome {
   stateVersion: number;
   appliedCount: number;
@@ -138,7 +182,7 @@ export async function applyPatchToThread(
     brief: next.brief,
     stateVersion: next.stateVersion,
     updatedAt: next.updatedAt,
-    ...(humanBrief ? { briefEditedByHuman: true } : {}),
+    ...(humanBrief ? { briefEditedByHuman: true, briefEditedAtVersion: next.stateVersion } : {}),
   });
   return { stateVersion: next.stateVersion, appliedCount, skippedCount };
 }

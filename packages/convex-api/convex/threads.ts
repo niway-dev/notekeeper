@@ -1,5 +1,11 @@
 import { ConvexError, v } from "convex/values";
-import { internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+  type QueryCtx,
+} from "./_generated/server";
 import { assertToken } from "./auth";
 import { sourceValidator } from "./schema";
 import { findThread, loadItemRows, rowToItem } from "./store";
@@ -83,4 +89,25 @@ export const pendingRefreshes = query({
 export const pendingRefreshesInternal = internalQuery({
   args: { machineId: v.string() },
   handler: async (ctx, args) => await pendingRefreshIds(ctx, args.machineId),
+});
+
+/**
+ * Used by the HTTP route, which has already validated the Bearer token. Lets the
+ * daemon answer a refresh request that produced no patch (no new turns, or no
+ * applied ops). Only the thread's owning machine can clear it.
+ */
+export const ackRefreshInternal = internalMutation({
+  args: { canonicalThreadId: v.string(), machineId: v.string() },
+  handler: async (ctx, args) => {
+    const thread = await findThread(ctx, args.canonicalThreadId);
+    if (
+      thread === null ||
+      thread.machineId !== args.machineId ||
+      thread.refreshRequestedAt === undefined
+    ) {
+      return { cleared: false };
+    }
+    await ctx.db.patch(thread._id, { refreshRequestedAt: undefined });
+    return { cleared: true };
+  },
 });

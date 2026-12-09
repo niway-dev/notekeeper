@@ -3,7 +3,8 @@ import { z } from "zod";
 
 /**
  * Wire contract of `POST {siteUrl}/api/sync`, shared by the Convex HTTP route
- * and the daemon client. Response: `{ status, stateVersion, humanEditedItems }`.
+ * and the daemon client. Response: `{ status, stateVersion, humanEditedItems,
+ * humanRemovedItemIds, humanBrief }`.
  */
 export const ThreadMetaSchema = z.object({
   canonicalThreadId: z.string().min(1),
@@ -15,6 +16,7 @@ export const ThreadMetaSchema = z.object({
   hostname: z.string(),
   platform: z.string(),
   daemonVersion: z.string(),
+  archived: z.boolean().optional(),
 });
 export type ThreadMeta = z.infer<typeof ThreadMetaSchema>;
 
@@ -27,3 +29,10 @@ export const SyncRequestSchema = z.object({
   knownStateVersion: z.number().int().nonnegative(),
 });
 export type SyncRequest = z.infer<typeof SyncRequestSchema>;
+
+/** Wire contract of `POST {siteUrl}/api/ack-refresh`. Response: `{ cleared: boolean }`. */
+export const AckRefreshRequestSchema = z.object({
+  canonicalThreadId: z.string().min(1),
+  machineId: z.string().min(1),
+});
+export type AckRefreshRequest = z.infer<typeof AckRefreshRequestSchema>;

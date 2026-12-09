@@ -278,3 +278,223 @@ describe("refresh requests and HTTP routes", () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe("POST /api/ack-refresh", () => {
+  const ack = (body: unknown, token: string | null = TOKEN) => httpSync(body, token) as RequestInit;
+
+  const pending = (t: ReturnType<typeof setup>) =>
+    t.query(api.threads.pendingRefreshes, { token: TOKEN, machineId: "m1" });
+
+  it("clears a pending refresh for the owning machine without a patch", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    await t.mutation(api.threads.requestRefresh, { token: TOKEN, canonicalThreadId: CTID });
+    expect(await pending(t)).toEqual([CTID]);
+
+    const res = await t.fetch(
+      "/api/ack-refresh",
+      ack({ canonicalThreadId: CTID, machineId: "m1" }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ cleared: true });
+    expect(await pending(t)).toEqual([]);
+
+    const again = await t.fetch(
+      "/api/ack-refresh",
+      ack({ canonicalThreadId: CTID, machineId: "m1" }),
+    );
+    expect(await again.json()).toEqual({ cleared: false });
+  });
+
+  it("does not clear another machine's refresh or an unknown thread", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    await t.mutation(api.threads.requestRefresh, { token: TOKEN, canonicalThreadId: CTID });
+
+    const wrongMachine = await t.fetch(
+      "/api/ack-refresh",
+      ack({ canonicalThreadId: CTID, machineId: "other" }),
+    );
+    expect(wrongMachine.status).toBe(200);
+    expect(await wrongMachine.json()).toEqual({ cleared: false });
+    expect(await pending(t)).toEqual([CTID]);
+
+    const unknown = await t.fetch(
+      "/api/ack-refresh",
+      ack({ canonicalThreadId: "nope", machineId: "m1" }),
+    );
+    expect(await unknown.json()).toEqual({ cleared: false });
+  });
+
+  it("rejects a bad token, invalid JSON and an invalid body", async () => {
+    const t = setup();
+    for (const token of [null, "nope"]) {
+      const res = await t.fetch(
+        "/api/ack-refresh",
+        ack({ canonicalThreadId: CTID, machineId: "m1" }, token),
+      );
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "unauthorized" });
+    }
+
+    const badJson = await t.fetch("/api/ack-refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` },
+      body: "{not json",
+    });
+    expect(badJson.status).toBe(400);
+    expect(await badJson.json()).toEqual({ error: "invalid_json" });
+
+    const badBody = await t.fetch("/api/ack-refresh", ack({ canonicalThreadId: CTID }));
+    expect(badBody.status).toBe(400);
+    expect(await badBody.json()).toEqual({ error: "invalid_request" });
+  });
+});
+
+describe("human removal and brief reconciliation", () => {
+  it("returns ids a human removed after knownStateVersion, on applied and duplicate syncs", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    await t.mutation(api.memory.humanEdit, {
+      token: TOKEN,
+      canonicalThreadId: CTID,
+      action: { type: "remove", itemId: "d1" },
+    });
+
+    const next = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [], knownStateVersion: 1 }),
+    );
+    expect(next.humanRemovedItemIds).toEqual(["d1"]);
+    expect(next.humanBrief).toBeNull();
+
+    const dup = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [], knownStateVersion: 1 }),
+    );
+    expect(dup).toMatchObject({ status: "duplicate", humanRemovedItemIds: ["d1"] });
+
+    const caughtUp = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p3", ops: [], knownStateVersion: 2 }),
+    );
+    expect(caughtUp.humanRemovedItemIds).toEqual([]);
+  });
+
+  it("does not report a removed id that exists again, and ignores extractor removals", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    await t.mutation(api.memory.humanEdit, {
+      token: TOKEN,
+      canonicalThreadId: CTID,
+      action: { type: "remove", itemId: "d1" },
+    });
+    const readd = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [addItem("d1")], knownStateVersion: 1 }),
+    );
+    expect(readd.humanRemovedItemIds).toEqual([]);
+
+    await t.mutation(api.patches.applyFromDaemon, sync({ patchId: "p3", ops: [addItem("d2")] }));
+    const removal = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p4", ops: [{ op: "remove", itemId: "d2" }], knownStateVersion: 0 }),
+    );
+    expect(removal.humanRemovedItemIds).not.toContain("d2");
+  });
+
+  it("skips legacy human patch rows that have no stateVersion", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    await t.run(async (ctx) => {
+      await ctx.db.insert("memoryPatches", {
+        patchId: "legacy",
+        canonicalThreadId: CTID,
+        machineId: "m1",
+        actor: "human",
+        opsJson: JSON.stringify([{ op: "remove", itemId: "gone" }]),
+        appliedCount: 1,
+        skippedCount: 0,
+        createdAt: Date.now(),
+      });
+    });
+    const res = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [], knownStateVersion: 0 }),
+    );
+    expect(res.humanRemovedItemIds).toEqual([]);
+  });
+
+  it("returns a human-edited brief newer than knownStateVersion", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    await t.mutation(api.memory.humanEdit, {
+      token: TOKEN,
+      canonicalThreadId: CTID,
+      action: { type: "setBrief", brief: "Edited" },
+    });
+
+    const res = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [], knownStateVersion: 1 }),
+    );
+    expect(res.humanBrief).toEqual({ brief: "Edited", editedByHuman: true });
+
+    const dup = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [], knownStateVersion: 1 }),
+    );
+    expect(dup.humanBrief).toEqual({ brief: "Edited", editedByHuman: true });
+
+    const caughtUp = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p3", ops: [], knownStateVersion: 2 }),
+    );
+    expect(caughtUp.humanBrief).toBeNull();
+  });
+
+  it("falls back to the thread stateVersion for a legacy human-edited brief", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    await t.run(async (ctx) => {
+      const thread = await ctx.db
+        .query("threads")
+        .withIndex("byCanonicalThreadId", (q) => q.eq("canonicalThreadId", CTID))
+        .unique();
+      await ctx.db.patch(thread!._id, { brief: "Legacy", briefEditedByHuman: true });
+    });
+    const res = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [], knownStateVersion: 0 }),
+    );
+    expect(res.humanBrief).toEqual({ brief: "Legacy", editedByHuman: true });
+  });
+});
+
+describe("threadMeta.archived", () => {
+  const archivedOf = (t: ReturnType<typeof setup>) =>
+    t.query(api.threads.getWithMemory, { token: TOKEN, canonicalThreadId: CTID });
+
+  it("sets archived when provided and leaves it alone when omitted", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    expect((await archivedOf(t))?.thread.archived).toBe(false);
+
+    await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [], threadMeta: { ...threadMeta, archived: true } }),
+    );
+    expect((await archivedOf(t))?.thread.archived).toBe(true);
+
+    await t.mutation(api.patches.applyFromDaemon, sync({ patchId: "p3", ops: [] }));
+    expect((await archivedOf(t))?.thread.archived).toBe(true);
+  });
+
+  it("accepts archived over POST /api/sync", async () => {
+    const t = setup();
+    const { token: _token, ...body } = sync({ threadMeta: { ...threadMeta, archived: true } });
+    const res = await t.fetch("/api/sync", httpSync(body));
+    expect(res.status).toBe(200);
+    expect((await archivedOf(t))?.thread.archived).toBe(true);
+  });
+});

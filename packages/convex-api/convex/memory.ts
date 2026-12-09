@@ -97,6 +97,7 @@ export const humanEdit = mutation({
         opsJson: JSON.stringify(patch.ops),
         appliedCount: outcome.appliedCount,
         skippedCount: outcome.skippedCount,
+        stateVersion: outcome.stateVersion,
         createdAt: now,
       });
     }
