@@ -220,6 +220,32 @@ test("a failed persist rolls back threads, turns and cursors together", async ()
   expect(logs.some((l) => l.level === "error" && l.message.includes("disk full"))).toBe(true);
 });
 
+test("a rolled-back pass does not notify onIngested", async () => {
+  db.raw.run(
+    "CREATE TRIGGER fail_turns BEFORE INSERT ON cursors BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+  );
+  const adapter = fakeAdapter({
+    source: "t3code",
+    ingest: async () => ({
+      ...resultFor("t3code", "t1", 1),
+      cursors: [cursorFor("t3code", "k1")],
+    }),
+  });
+  const notified: string[][] = [];
+  const manager = createAdapterManager({
+    db,
+    machineId: "machine-a",
+    adapters: [adapter],
+    log,
+    onIngested: (ids) => notified.push(ids),
+  });
+  await manager.runOnce();
+
+  expect(countTurns()).toBe(0);
+
+  expect(notified.flat()).toEqual([]);
+});
+
 test("cursors returned with zero turns are still committed", async () => {
   const adapter = fakeAdapter({
     source: "claude-code",

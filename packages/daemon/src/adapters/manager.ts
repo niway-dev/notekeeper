@@ -72,18 +72,23 @@ export function createAdapterManager(options: AdapterManagerOptions): AdapterMan
    * all in one transaction: a failure leaves the cursors where they were.
    */
   function persist(result: IngestResult, touched: Set<string>): number {
-    return db.raw.transaction(() => {
+    // Collected locally and merged only after the commit: a rolled-back pass must not notify.
+    const inserted = new Set<string>();
+    const count = db.raw.transaction(() => {
+      inserted.clear();
       for (const thread of result.threads) db.threads.upsert(toThreadRow(thread, machineId));
-      let inserted = 0;
+      let n = 0;
       for (const turn of result.turns) {
         if (db.turns.insertIfAbsent(toNewTurn(turn))) {
-          inserted += 1;
-          touched.add(turn.canonicalThreadId);
+          n += 1;
+          inserted.add(turn.canonicalThreadId);
         }
       }
       for (const cursor of result.cursors) db.cursors.upsert(cursor);
-      return inserted;
+      return n;
     })();
+    for (const id of inserted) touched.add(id);
+    return count;
   }
 
   async function runPass(): Promise<RunOnceResult> {
