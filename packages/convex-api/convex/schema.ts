@@ -27,6 +27,8 @@ export default defineSchema({
     brief: v.string(),
     /** Set once a human edits the brief; extractor briefs are ignored afterwards. */
     briefEditedByHuman: v.optional(v.boolean()),
+    /** Thread `stateVersion` at which a human last set the brief; absent on legacy rows. */
+    briefEditedAtVersion: v.optional(v.number()),
     stateVersion: v.number(),
     archived: v.boolean(),
     refreshRequestedAt: v.optional(v.number()),
@@ -64,6 +66,8 @@ export default defineSchema({
     opsJson: v.string(),
     appliedCount: v.number(),
     skippedCount: v.number(),
+    /** Thread `stateVersion` after this patch applied; absent on legacy rows. */
+    stateVersion: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("byPatchId", ["patchId"])

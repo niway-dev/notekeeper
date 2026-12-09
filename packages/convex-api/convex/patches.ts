@@ -3,7 +3,13 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import { assertToken } from "./auth";
 import { sourceValidator } from "./schema";
-import { applyPatchToThread, findThread, humanEditedItemsSince } from "./store";
+import {
+  applyPatchToThread,
+  findThread,
+  humanBriefSince,
+  humanEditedItemsSince,
+  humanRemovedItemIdsSince,
+} from "./store";
 
 const syncArgs = {
   patchId: v.string(),
@@ -18,6 +24,7 @@ const syncArgs = {
     hostname: v.string(),
     platform: v.string(),
     daemonVersion: v.string(),
+    archived: v.optional(v.boolean()),
   }),
   brief: v.union(v.string(), v.null()),
   // Shape and length limits are enforced by the domain zod schema below.
@@ -38,6 +45,7 @@ interface SyncArgs {
     hostname: string;
     platform: string;
     daemonVersion: string;
+    archived?: boolean | undefined;
   };
   brief: string | null;
   ops: unknown[];
@@ -48,6 +56,8 @@ export interface SyncResult {
   status: "applied" | "duplicate";
   stateVersion: number;
   humanEditedItems: Awaited<ReturnType<typeof humanEditedItemsSince>>;
+  humanRemovedItemIds: string[];
+  humanBrief: ReturnType<typeof humanBriefSince>;
 }
 
 /**
@@ -72,6 +82,12 @@ async function applyFromDaemonCore(ctx: MutationCtx, args: SyncArgs): Promise<Sy
         previous.canonicalThreadId,
         args.knownStateVersion,
       ),
+      humanRemovedItemIds: await humanRemovedItemIdsSince(
+        ctx,
+        previous.canonicalThreadId,
+        args.knownStateVersion,
+      ),
+      humanBrief: humanBriefSince(thread, args.knownStateVersion),
     };
   }
 
@@ -109,6 +125,7 @@ async function applyFromDaemonCore(ctx: MutationCtx, args: SyncArgs): Promise<Sy
     title: threadMeta.title,
     lastTurnAt: threadMeta.lastTurnAt,
     updatedAt: now,
+    ...(threadMeta.archived === undefined ? {} : { archived: threadMeta.archived }),
     // A pushed patch answers any pending refresh request.
     refreshRequestedAt: undefined,
   };
@@ -118,8 +135,8 @@ async function applyFromDaemonCore(ctx: MutationCtx, args: SyncArgs): Promise<Sy
       canonicalThreadId,
       brief: "",
       stateVersion: 0,
-      archived: false,
       ...metaFields,
+      archived: threadMeta.archived ?? false,
     });
   } else {
     threadId = existing._id;
@@ -150,6 +167,7 @@ async function applyFromDaemonCore(ctx: MutationCtx, args: SyncArgs): Promise<Sy
     opsJson: JSON.stringify(ops),
     appliedCount: outcome.appliedCount,
     skippedCount: outcome.skippedCount,
+    stateVersion: outcome.stateVersion,
     createdAt: now,
   });
 
@@ -157,6 +175,12 @@ async function applyFromDaemonCore(ctx: MutationCtx, args: SyncArgs): Promise<Sy
     status: "applied",
     stateVersion: outcome.stateVersion,
     humanEditedItems: await humanEditedItemsSince(ctx, canonicalThreadId, args.knownStateVersion),
+    humanRemovedItemIds: await humanRemovedItemIdsSince(
+      ctx,
+      canonicalThreadId,
+      args.knownStateVersion,
+    ),
+    humanBrief: humanBriefSince(await findThread(ctx, canonicalThreadId), args.knownStateVersion),
   };
 }
 
