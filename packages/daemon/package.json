@@ -28,7 +28,10 @@
     "check-types": "tsc --noEmit",
     "lint": "oxlint src",
     "lint:fix": "oxlint --fix src",
-    "test": "vitest run"
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@notekeeper/domain": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.14.1",

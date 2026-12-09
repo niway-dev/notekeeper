@@ -100,6 +100,9 @@
     "packages/daemon": {
       "name": "@notekeeper/daemon",
       "version": "1.0.0",
+      "dependencies": {
+        "@notekeeper/domain": "workspace:*",
+      },
       "devDependencies": {
         "@types/node": "^22.14.1",
         "tsdown": "catalog:",
