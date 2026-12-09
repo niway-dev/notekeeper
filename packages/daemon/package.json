@@ -31,7 +31,8 @@
     "check-types": "tsc --noEmit",
     "lint": "oxlint src",
     "lint:fix": "oxlint --fix src",
-    "test": "bun test"
+    "test": "bun test",
+    "test:bin": "bun test src/bin.smoke.test.ts"
   },
   "dependencies": {
     "@notekeeper/application": "workspace:*",
