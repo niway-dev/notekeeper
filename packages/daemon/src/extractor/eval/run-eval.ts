@@ -3,8 +3,10 @@
  *
  *   bun run src/extractor/eval/run-eval.ts          live: needs ../claude-cli (createClaudeCliExtractor)
  *   bun run src/extractor/eval/run-eval.ts --dry   stub extractor that always returns no ops
+ *   bun run src/extractor/eval/run-eval.ts --case <id>   only the golden case with that id
  *
- * Exits 1 when materialFalseConfirmations > 0 or any case errored.
+ * Exits 1 when materialFalseConfirmations > 0 or any case errored, and 2 on usage errors
+ * (unknown or missing --case value).
  */
 import { readFileSync } from "node:fs";
 
@@ -208,6 +210,30 @@ async function loadLiveExtractor(): Promise<ExtractorPort> {
   return (factory as () => ExtractorPort)();
 }
 
+/**
+ * Returns the id from `--case <id>` or `--case=<id>`, or undefined when no filter was given.
+ * The last occurrence wins. A missing value (end of args, empty, or a following flag) throws.
+ */
+function parseCaseFilter(args: string[]): string | undefined {
+  let caseId: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "--case") {
+      const next = args[i + 1];
+      if (next === undefined || next === "" || next.startsWith("-")) {
+        throw new Error("missing value for --case");
+      }
+      caseId = next;
+      i++;
+    } else if (arg.startsWith("--case=")) {
+      const value = arg.slice("--case=".length);
+      if (value === "") throw new Error("missing value for --case");
+      caseId = value;
+    }
+  }
+  return caseId;
+}
+
 function printTable(results: CaseResult[]): void {
   const idWidth = Math.max(4, ...results.map((r) => r.id.length));
   console.log(`${"case".padEnd(idWidth)}  verdict  ops  ms      notes`);
@@ -222,9 +248,17 @@ function printTable(results: CaseResult[]): void {
 }
 
 async function main(): Promise<number> {
-  const dry = process.argv.includes("--dry");
+  // A bare "--" separator (from `bun run <script> -- ...`) is not an argument.
+  const args = process.argv.slice(2).filter((arg) => arg !== "--");
+  const dry = args.includes("--dry");
+  const caseId = parseCaseFilter(args);
+  const allGoldens = loadCases();
+  const goldens =
+    caseId === undefined ? allGoldens : allGoldens.filter((entry) => entry.id === caseId);
+  if (caseId !== undefined && goldens.length === 0) {
+    throw new Error(`unknown golden case id: ${caseId}`);
+  }
   const extractor = dry ? dryExtractor : await loadLiveExtractor();
-  const goldens = loadCases();
 
   const results: CaseResult[] = [];
   for (const golden of goldens) {

@@ -32,7 +32,9 @@
     "lint": "oxlint src",
     "lint:fix": "oxlint --fix src",
     "test": "bun test",
-    "test:bin": "bun test src/bin.smoke.test.ts"
+    "test:bin": "bun test src/bin.smoke.test.ts",
+    "eval:extractor": "bun run src/extractor/eval/run-eval.ts",
+    "eval:extractor:dry": "bun run src/extractor/eval/run-eval.ts --dry"
   },
   "dependencies": {
     "@notekeeper/application": "workspace:*",
