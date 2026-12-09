@@ -8,32 +8,23 @@
     "dev": "vite dev",
     "check-types": "tsc -b",
     "env:generate": "varlock codegen",
-    "deploy": "varlock-wrangler deploy"
+    "deploy": "varlock-wrangler deploy",
+    "test": "vitest run"
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",
-    "@convex-dev/react-query": "catalog:",
-    "@notekeeper/application": "workspace:*",
-    "@notekeeper/convex-api": "workspace:*",
     "@notekeeper/domain": "workspace:*",
-    "@notekeeper/infra-auth": "workspace:*",
-    "@notekeeper/infra-db": "workspace:*",
     "@notekeeper/tokens": "workspace:*",
     "@stylexjs/stylex": "catalog:",
-    "@tanstack/react-form": "^1.23.5",
-    "@tanstack/react-query": "^5.90.12",
     "@tanstack/react-router": "^1.141.1",
-    "@tanstack/react-router-with-query": "^1.130.17",
     "@tanstack/react-start": "^1.141.1",
     "@varlock/cloudflare-integration": "catalog:",
-    "better-auth": "catalog:",
     "convex": "catalog:",
     "lucide-react": "^0.525.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "sonner": "^2.0.3",
-    "varlock": "catalog:",
-    "zod": "catalog:"
+    "varlock": "catalog:"
   },
   "devDependencies": {
     "@babel/core": "^7.28.0",
@@ -44,15 +35,19 @@
     "@notekeeper/web-ui": "workspace:*",
     "@stylexjs/babel-plugin": "catalog:",
     "@stylexjs/postcss-plugin": "catalog:",
-    "@tanstack/react-query-devtools": "^5.91.1",
     "@tanstack/react-router-devtools": "^1.141.1",
     "@tanstack/router-plugin": "^1.141.1",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "catalog:",
+    "jsdom": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-tsconfig-paths": "^5.1.4",
+    "vitest": "catalog:",
     "wrangler": "catalog:"
   }
 }

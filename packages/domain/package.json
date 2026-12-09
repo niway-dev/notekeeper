@@ -21,6 +21,7 @@
     "./schemas": "./src/schemas/index.ts",
     "./testing": "./src/testing/index.ts",
     "./types": "./src/types/index.ts",
+    "./working-memory": "./src/working-memory/index.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -30,6 +31,7 @@
       "./schemas": "./dist/schemas.mjs",
       "./testing": "./dist/testing.mjs",
       "./types": "./dist/types.mjs",
+      "./working-memory": "./dist/working-memory.mjs",
       "./package.json": "./package.json"
     }
   },

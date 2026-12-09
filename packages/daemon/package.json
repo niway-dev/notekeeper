@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Passive local daemon for notekeeper",
   "license": "MIT",
+  "bin": {
+    "notekeeper": "./dist/bin.mjs"
+  },
   "files": [
     "dist",
     "src"
@@ -28,7 +31,12 @@
     "check-types": "tsc --noEmit",
     "lint": "oxlint src",
     "lint:fix": "oxlint --fix src",
-    "test": "vitest run"
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@notekeeper/application": "workspace:*",
+    "@notekeeper/domain": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^22.14.1",

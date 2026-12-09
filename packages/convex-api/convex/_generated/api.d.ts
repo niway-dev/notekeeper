@@ -8,8 +8,12 @@
  * @module
  */
 
-import type * as categories from "../categories.js";
-import type * as todos from "../todos.js";
+import type * as auth from "../auth.js";
+import type * as http from "../http.js";
+import type * as memory from "../memory.js";
+import type * as patches from "../patches.js";
+import type * as store from "../store.js";
+import type * as threads from "../threads.js";
 
 import type {
   ApiFromModules,
@@ -18,8 +22,12 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  categories: typeof categories;
-  todos: typeof todos;
+  auth: typeof auth;
+  http: typeof http;
+  memory: typeof memory;
+  patches: typeof patches;
+  store: typeof store;
+  threads: typeof threads;
 }>;
 
 /**

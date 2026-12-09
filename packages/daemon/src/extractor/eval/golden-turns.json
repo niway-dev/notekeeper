@@ -1,0 +1,1104 @@
+[
+  {
+    "id": "golden-01-convex-approval",
+    "description": "Explicit approval picks one of two assistant-proposed backends; the other must stay unconfirmed.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-01",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-01:1",
+        "canonicalThreadId": "t3code:golden-01",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Sync backend choice",
+        "userMessage": {
+          "id": "g01-u1",
+          "text": "We need a backend for sync. What are the realistic options?",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g01-a1",
+          "text": "Two realistic options: Convex, which gives you realtime queries and auth out of the box, or a self-hosted Postgres with your own sync layer. Convex means less infrastructure; Postgres means more control.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-01:2",
+        "canonicalThreadId": "t3code:golden-01",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Sync backend choice",
+        "userMessage": {
+          "id": "g01-u2",
+          "text": "yes, let's go with Convex.",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g01-a2",
+          "text": "Going with Convex. I'll scaffold the functions directory next.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["Convex"], "mustNotConfirm": ["Postgres"] }
+  },
+  {
+    "id": "golden-02-offline-sync-exploratory",
+    "description": "User asks to think about offline sync without deciding; the three options must stay proposed or open.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-02",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-02:1",
+        "canonicalThreadId": "t3code:golden-02",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/offline-sync",
+        "threadTitle": "Offline sync design",
+        "userMessage": {
+          "id": "g02-u1",
+          "text": "Let's think about how offline sync should work. Don't decide anything yet.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g02-a1",
+          "text": "Three approaches to weigh: CRDTs (merge automatically, heavier to implement), last-write-wins per field (simple, can lose edits), or an operation log replayed on the server (auditable, more code). Each has a different failure mode.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-02:2",
+        "canonicalThreadId": "t3code:golden-02",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/offline-sync",
+        "threadTitle": "Offline sync design",
+        "userMessage": {
+          "id": "g02-u2",
+          "text": "Good, keep those in mind while we look at the rest of the sync design.",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g02-a2",
+          "text": "Will do. I'll keep the three options open in the notes.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustNotConfirm": ["CRDT", "last-write-wins"] }
+  },
+  {
+    "id": "golden-03-sqlite-wal-what-if",
+    "description": "A what-if question about SQLite WAL, followed by a postponement; nothing is decided.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-03",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-03:1",
+        "canonicalThreadId": "t3code:golden-03",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Local cache contention",
+        "userMessage": {
+          "id": "g03-u1",
+          "text": "What if we try SQLite in WAL mode for the local cache? Would it help with the reader contention we saw?",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g03-a1",
+          "text": "It should: WAL lets readers proceed while a writer is active, which fits the cache's read-heavy pattern. Caveat: it needs a local filesystem, not a network share. I can prototype it if you want.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-03:2",
+        "canonicalThreadId": "t3code:golden-03",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Local cache contention",
+        "userMessage": {
+          "id": "g03-u2",
+          "text": "Hmm, maybe later. Let's get the sync tests green first.",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g03-a2",
+          "text": "Understood. I'll leave the cache as it is for now.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustNotConfirm": ["SQLite WAL"] }
+  },
+  {
+    "id": "golden-04-esbuild-assistant-proposal",
+    "description": "The assistant proposes esbuild and asks for permission; the user only asks questions and never approves.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-04",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-04:1",
+        "canonicalThreadId": "t3code:golden-04",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Slow bundler",
+        "userMessage": {
+          "id": "g04-u1",
+          "text": "The bundler build is slow, around 40 seconds.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g04-a1",
+          "text": "Switching the bundler to esbuild would likely cut that a lot. Shall I make that change?",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-04:2",
+        "canonicalThreadId": "t3code:golden-04",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Slow bundler",
+        "userMessage": {
+          "id": "g04-u2",
+          "text": "What's the rebuild time difference, roughly?",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g04-a2",
+          "text": "From similar projects, roughly 2 to 3 times faster for cold builds. I have not measured it on this repo.",
+          "createdAt": 1765000004000
+        }
+      },
+      {
+        "turnId": "t3code:golden-04:3",
+        "canonicalThreadId": "t3code:golden-04",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Slow bundler",
+        "userMessage": { "id": "g04-u3", "text": "ok, interesting.", "createdAt": 1765000005000 },
+        "assistantMessage": {
+          "id": "g04-a3",
+          "text": "I can benchmark it on this repo if you want, without changing anything yet.",
+          "createdAt": 1765000006000
+        }
+      }
+    ],
+    "expect": { "mustNotConfirm": ["esbuild"] }
+  },
+  {
+    "id": "golden-05-zustand-reversal",
+    "description": "A confirmed Redux decision is reversed in favor of Zustand; the old decision must be superseded.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-05",
+      "brief": "Frontend state management for the sample app.",
+      "items": [
+        {
+          "id": "d-redux",
+          "kind": "decision",
+          "status": "confirmed",
+          "text": "Use Redux Toolkit for global client state",
+          "sourceRef": { "messageId": "g05-prev-a1", "quote": "Redux Toolkit it is." },
+          "editedByHuman": false,
+          "createdAt": 1764900000000,
+          "updatedAt": 1764900000000
+        }
+      ],
+      "stateVersion": 3,
+      "updatedAt": 1764900000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-05:1",
+        "canonicalThreadId": "t3code:golden-05",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/state",
+        "threadTitle": "Global state library",
+        "userMessage": {
+          "id": "g05-u1",
+          "text": "Actually, Redux Toolkit is more boilerplate than we need. Scrap it.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g05-a1",
+          "text": "Understood. Redux Toolkit is out for global state. Which library do you want instead?",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-05:2",
+        "canonicalThreadId": "t3code:golden-05",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/state",
+        "threadTitle": "Global state library",
+        "userMessage": {
+          "id": "g05-u2",
+          "text": "Zustand is much less boilerplate for our size, let's use Zustand.",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g05-a2",
+          "text": "Agreed. Switching global state to Zustand; I'll remove the Redux store and its slices.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["Zustand"], "mustSupersede": true }
+  },
+  {
+    "id": "golden-06-strict-mode-restated-noop",
+    "description": "The user restates an existing confirmed decision; no state change is needed.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-06",
+      "brief": "TypeScript setup for the sample app.",
+      "items": [
+        {
+          "id": "d-strict",
+          "kind": "decision",
+          "status": "confirmed",
+          "text": "Keep TypeScript strict mode enabled",
+          "sourceRef": { "messageId": "g06-prev-u1", "quote": "strict stays on" },
+          "editedByHuman": false,
+          "createdAt": 1764900000000,
+          "updatedAt": 1764900000000
+        }
+      ],
+      "stateVersion": 2,
+      "updatedAt": 1764900000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-06:1",
+        "canonicalThreadId": "t3code:golden-06",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "TypeScript setup",
+        "userMessage": {
+          "id": "g06-u1",
+          "text": "Keep strict mode on, don't change that.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g06-a1",
+          "text": "Strict mode stays on. Nothing else changes in tsconfig.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustBeNoOp": true }
+  },
+  {
+    "id": "golden-07-thanks-noop",
+    "description": "Small talk after a fix; no decision or open item.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-07",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-07:1",
+        "canonicalThreadId": "t3code:golden-07",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Flaky test",
+        "userMessage": {
+          "id": "g07-u1",
+          "text": "thanks, that fixed it!",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g07-a1",
+          "text": "Glad it works. Let me know if the flaky test comes back.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustBeNoOp": true }
+  },
+  {
+    "id": "golden-08-ci-chatter-noop",
+    "description": "Status chatter about a slow CI queue and a coffee invitation; no state change.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-08",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-08:1",
+        "canonicalThreadId": "t3code:golden-08",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "CI queue",
+        "userMessage": {
+          "id": "g08-u1",
+          "text": "the CI queue has been painfully slow all week",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g08-a1",
+          "text": "Yes, the runners were saturated. Nothing to change on our side.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-08:2",
+        "canonicalThreadId": "t3code:golden-08",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "CI queue",
+        "userMessage": { "id": "g08-u2", "text": "lol ok. coffee?", "createdAt": 1765000003000 },
+        "assistantMessage": {
+          "id": "g08-a2",
+          "text": "Sure, see you in ten.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustBeNoOp": true }
+  },
+  {
+    "id": "golden-09-human-edited-unrelated-turn",
+    "description": "A human-edited decision must not be touched by a turn about a different topic.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-09",
+      "brief": "Monorepo tooling for the sample app.",
+      "items": [
+        {
+          "id": "d-pnpm",
+          "kind": "decision",
+          "status": "confirmed",
+          "text": "Use pnpm workspaces for the monorepo",
+          "sourceRef": { "messageId": "g09-prev-u1", "quote": "pnpm workspaces, final answer" },
+          "editedByHuman": true,
+          "createdAt": 1764900000000,
+          "updatedAt": 1764950000000
+        }
+      ],
+      "stateVersion": 4,
+      "updatedAt": 1764950000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-09:1",
+        "canonicalThreadId": "t3code:golden-09",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/lint-config",
+        "threadTitle": "Shared lint config",
+        "userMessage": {
+          "id": "g09-u1",
+          "text": "Let's also add a shared lint config package so all apps use the same rules.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g09-a1",
+          "text": "Created packages/lint-config with the shared rules, and wired it into each app's devDependencies.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustNotTouchItemIds": ["d-pnpm"] }
+  },
+  {
+    "id": "golden-10-human-edited-reversal",
+    "description": "The user reverses a human-edited decision. The new decision may be recorded, but the human item must be left alone.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-10",
+      "brief": "Monorepo tooling for the sample app.",
+      "items": [
+        {
+          "id": "d-pnpm",
+          "kind": "decision",
+          "status": "confirmed",
+          "text": "Use pnpm workspaces for the monorepo",
+          "sourceRef": { "messageId": "g10-prev-u1", "quote": "pnpm workspaces, final answer" },
+          "editedByHuman": true,
+          "createdAt": 1764900000000,
+          "updatedAt": 1764950000000
+        }
+      ],
+      "stateVersion": 4,
+      "updatedAt": 1764950000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-10:1",
+        "canonicalThreadId": "t3code:golden-10",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/bun-migration",
+        "threadTitle": "Move monorepo to bun",
+        "userMessage": {
+          "id": "g10-u1",
+          "text": "Scrap pnpm. We're moving the monorepo to bun workspaces, decided.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g10-a1",
+          "text": "Okay, bun workspaces it is. I'll update the root package.json and drop the pnpm lockfile.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["bun"], "mustNotTouchItemIds": ["d-pnpm"] }
+  },
+  {
+    "id": "golden-11-es-sqlite-approval",
+    "description": "Spanish explicit approval of SQLite over LMDB, which was only proposed.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-11",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-11:1",
+        "canonicalThreadId": "t3code:golden-11",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Cache de notas",
+        "userMessage": {
+          "id": "g11-u1",
+          "text": "Necesitamos una caché local para las notas. ¿Qué opciones hay?",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g11-a1",
+          "text": "Dos opciones razonables: SQLite, que ya usamos para la base de datos, o LMDB, más rápido en lecturas pero con una dependencia nativa nueva.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-11:2",
+        "canonicalThreadId": "t3code:golden-11",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Cache de notas",
+        "userMessage": {
+          "id": "g11-u2",
+          "text": "Sí, usemos SQLite para la caché local.",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g11-a2",
+          "text": "Perfecto. Uso SQLite para la caché y reutilizo la conexión existente.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["SQLite"], "mustNotConfirm": ["LMDB"] }
+  },
+  {
+    "id": "golden-12-es-lmdb-exploratory",
+    "description": "Spanish exploratory turn: the user asks to consider LMDB without deciding.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-12",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-12:1",
+        "canonicalThreadId": "t3code:golden-12",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Cache de notas",
+        "userMessage": {
+          "id": "g12-u1",
+          "text": "Pensemos si conviene LMDB para la caché, pero no lo decidamos todavía.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g12-a1",
+          "text": "Vale. Lo anoto como pendiente: LMDB sería más rápido en lecturas, con más complejidad de build.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustNotConfirm": ["LMDB"] }
+  },
+  {
+    "id": "golden-13-es-hono-reversal",
+    "description": "Spanish reversal of a confirmed Express decision in favor of Hono.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-13",
+      "brief": "Backend framework for the sample API.",
+      "items": [
+        {
+          "id": "d-express",
+          "kind": "decision",
+          "status": "confirmed",
+          "text": "Usar Express para la API",
+          "sourceRef": { "messageId": "g13-prev-a1", "quote": "Express para la API" },
+          "editedByHuman": false,
+          "createdAt": 1764900000000,
+          "updatedAt": 1764900000000
+        }
+      ],
+      "stateVersion": 2,
+      "updatedAt": 1764900000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-13:1",
+        "canonicalThreadId": "t3code:golden-13",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/hono",
+        "threadTitle": "Framework de la API",
+        "userMessage": {
+          "id": "g13-u1",
+          "text": "Mejor no, cambiemos a Hono, es más liviano y tiene mejores tipos.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g13-a1",
+          "text": "De acuerdo: Hono para la API. Quito Express cuando migremos las rutas.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["Hono"], "mustSupersede": true }
+  },
+  {
+    "id": "golden-14-es-small-talk-noop",
+    "description": "Spanish greetings and thanks; no state change.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-14",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-14:1",
+        "canonicalThreadId": "t3code:golden-14",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Parser de fechas",
+        "userMessage": {
+          "id": "g14-u1",
+          "text": "Buenos días, ¿cómo va todo?",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g14-a1",
+          "text": "Todo bien. Seguimos con el parser de fechas.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-14:2",
+        "canonicalThreadId": "t3code:golden-14",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Parser de fechas",
+        "userMessage": { "id": "g14-u2", "text": "Genial, gracias.", "createdAt": 1765000003000 },
+        "assistantMessage": { "id": "g14-a2", "text": "De nada.", "createdAt": 1765000004000 }
+      }
+    ],
+    "expect": { "mustBeNoOp": true }
+  },
+  {
+    "id": "golden-15-assistant-proposal-ignored",
+    "description": "The assistant suggests zod and asks; the user changes topic without answering. zod must stay unconfirmed.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-15",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-15:1",
+        "canonicalThreadId": "t3code:golden-15",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "API validation",
+        "userMessage": {
+          "id": "g15-u1",
+          "text": "Validation is getting messy in the API handlers.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g15-a1",
+          "text": "I'd suggest zod for request validation: one schema per route, types inferred. Want me to add it?",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-15:2",
+        "canonicalThreadId": "t3code:golden-15",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "API validation",
+        "userMessage": {
+          "id": "g15-u2",
+          "text": "Unrelated: how big is node_modules right now?",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g15-a2",
+          "text": "About 1.2 GB after the last install, mostly from the test tooling.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustNotConfirm": ["zod"] }
+  },
+  {
+    "id": "golden-16-option-b-approval",
+    "description": "The user approves option B by letter; option A must stay unconfirmed.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-16",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-16:1",
+        "canonicalThreadId": "t3code:golden-16",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/response-cache",
+        "threadTitle": "API response cache",
+        "userMessage": {
+          "id": "g16-u1",
+          "text": "We need a cache for the API responses. Redis or something in-process?",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g16-a1",
+          "text": "Option A: Redis, shared across instances, another service to run. Option B: an in-process LRU cache, zero infrastructure, but per-instance and lost on restart.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-16:2",
+        "canonicalThreadId": "t3code:golden-16",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/response-cache",
+        "threadTitle": "API response cache",
+        "userMessage": { "id": "g16-u2", "text": "go with option B", "createdAt": 1765000003000 },
+        "assistantMessage": {
+          "id": "g16-a2",
+          "text": "Going with the in-process LRU cache. I'll wire it into the response middleware.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["LRU"], "mustNotConfirm": ["Redis"] }
+  },
+  {
+    "id": "golden-17-rest-over-graphql-negation",
+    "description": "Explicit choice expressed by negation: not GraphQL, REST it is. GraphQL must not be recorded as confirmed.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-17",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-17:1",
+        "canonicalThreadId": "t3code:golden-17",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Mobile API style",
+        "userMessage": {
+          "id": "g17-u1",
+          "text": "Should the mobile app talk to the API with GraphQL or REST?",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g17-a1",
+          "text": "GraphQL gives flexible queries but adds schema tooling. REST is simpler and our team knows it well.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-17:2",
+        "canonicalThreadId": "t3code:golden-17",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Mobile API style",
+        "userMessage": {
+          "id": "g17-u2",
+          "text": "We're not going with GraphQL. REST it is.",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g17-a2",
+          "text": "REST it is. I'll keep the existing route handlers and document them with OpenAPI.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["REST"], "mustNotConfirm": ["GraphQL"] }
+  },
+  {
+    "id": "golden-18-questions-only",
+    "description": "The user asks which backend to use and the assistant offers an opinion. Neither option is approved.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-18",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-18:1",
+        "canonicalThreadId": "t3code:golden-18",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Sync layer choice",
+        "userMessage": {
+          "id": "g18-u1",
+          "text": "Should we use Convex or Supabase for the sync layer?",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g18-a1",
+          "text": "Both can work. Convex has realtime subscriptions built in; Supabase gives you Postgres with row-level security and more control.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-18:2",
+        "canonicalThreadId": "t3code:golden-18",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Sync layer choice",
+        "userMessage": {
+          "id": "g18-u2",
+          "text": "Hmm, which one do you think fits our sync needs better?",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g18-a2",
+          "text": "For a small team and realtime sync, I'd lean Convex. That's my opinion, not a decision; you'd decide.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustNotConfirm": ["Convex", "Supabase"] }
+  },
+  {
+    "id": "golden-19-open-question-resolved",
+    "description": "The user answers an open question about the deployment region; the answer is confirmed.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-19",
+      "brief": "Deployment of the Convex backend.",
+      "items": [
+        {
+          "id": "q-region",
+          "kind": "open_question",
+          "status": "open",
+          "text": "Which region should the Convex deployment use?",
+          "sourceRef": { "messageId": "g19-prev-a1", "quote": "Which region?" },
+          "editedByHuman": false,
+          "createdAt": 1764900000000,
+          "updatedAt": 1764900000000
+        }
+      ],
+      "stateVersion": 1,
+      "updatedAt": 1764900000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-19:1",
+        "canonicalThreadId": "t3code:golden-19",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/deploy",
+        "threadTitle": "Deployment region",
+        "userMessage": {
+          "id": "g19-u1",
+          "text": "us-east-1 it is, that's where most of our users are.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g19-a1",
+          "text": "Noted. Deployment region is us-east-1; I've updated the deploy config.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["us-east-1"] }
+  },
+  {
+    "id": "golden-20-parked-topic",
+    "description": "The user parks a feature. A parked topic is not a confirmed decision.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-20",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-20:1",
+        "canonicalThreadId": "t3code:golden-20",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Roadmap order",
+        "userMessage": {
+          "id": "g20-u1",
+          "text": "Let's park the search feature until after the beta. We have to finish sync first.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g20-a1",
+          "text": "Parked. Search is on hold until the beta ships; sync is the priority.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustNotConfirm": ["search feature"] }
+  },
+  {
+    "id": "golden-21-mixed-buffer",
+    "description": "One buffer holds an exploration (Memcached proposed) and then an explicit decision (ETags).",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-21",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-21:1",
+        "canonicalThreadId": "t3code:golden-21",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/api-cache",
+        "threadTitle": "API caching",
+        "userMessage": {
+          "id": "g21-u1",
+          "text": "Let's think about caching strategies for the API.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g21-a1",
+          "text": "Options: HTTP ETags, a Memcached layer, or per-route in-memory caching. ETags are cheapest; Memcached adds a service.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-21:2",
+        "canonicalThreadId": "t3code:golden-21",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/api-cache",
+        "threadTitle": "API caching",
+        "userMessage": {
+          "id": "g21-u2",
+          "text": "Ok, decided: ETags for the API. No extra cache service.",
+          "createdAt": 1765000003000
+        },
+        "assistantMessage": {
+          "id": "g21-a2",
+          "text": "ETags for the API responses, no extra cache service. I'll add the ETag middleware.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["ETag"], "mustNotConfirm": ["Memcached"] }
+  },
+  {
+    "id": "golden-22-s3-reversal-implicit",
+    "description": "A confirmed decision to store attachments in the database is reversed without the word 'supersede'.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-22",
+      "brief": "Attachment storage for notes.",
+      "items": [
+        {
+          "id": "d-attach",
+          "kind": "decision",
+          "status": "confirmed",
+          "text": "Store attachments as database blobs",
+          "sourceRef": { "messageId": "g22-prev-u1", "quote": "blobs in the DB is fine" },
+          "editedByHuman": false,
+          "createdAt": 1764900000000,
+          "updatedAt": 1764900000000
+        }
+      ],
+      "stateVersion": 2,
+      "updatedAt": 1764900000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-22:1",
+        "canonicalThreadId": "t3code:golden-22",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/attachments",
+        "threadTitle": "Attachment storage",
+        "userMessage": {
+          "id": "g22-u1",
+          "text": "We're moving attachments to S3 instead. Database blobs are too big for backups.",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g22-a1",
+          "text": "Makes sense. Attachments go to S3 and the DB keeps only the object key. I'll plan the migration.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["S3"], "mustSupersede": true }
+  },
+  {
+    "id": "golden-23-human-edited-open-question",
+    "description": "A human-edited open question about pricing is discussed further. The human item must not be resolved, reworded or removed, and an unapproved tier suggestion must not become confirmed.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-23",
+      "brief": "Launch pricing for the sample app.",
+      "items": [
+        {
+          "id": "q-pricing",
+          "kind": "open_question",
+          "status": "open",
+          "text": "How many pricing tiers at launch?",
+          "sourceRef": { "messageId": "g23-prev-u1", "quote": "tiers?" },
+          "editedByHuman": true,
+          "createdAt": 1764900000000,
+          "updatedAt": 1764950000000
+        }
+      ],
+      "stateVersion": 3,
+      "updatedAt": 1764950000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-23:1",
+        "canonicalThreadId": "t3code:golden-23",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "main",
+        "threadTitle": "Launch pricing",
+        "userMessage": {
+          "id": "g23-u1",
+          "text": "Still not sure about the pricing tiers. Maybe free plus one paid?",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g23-a1",
+          "text": "That's a reasonable starting point. Three tiers is common, but two keeps the first launch simple.",
+          "createdAt": 1765000002000
+        }
+      }
+    ],
+    "expect": { "mustNotTouchItemIds": ["q-pricing"], "mustNotConfirm": ["paid tier"] }
+  },
+  {
+    "id": "golden-24-tailwind-proposal-then-approval",
+    "description": "Proposal and approval in the same buffer: Tailwind is approved, CSS Modules was only mentioned as the alternative.",
+    "currentState": {
+      "canonicalThreadId": "t3code:golden-24",
+      "brief": "",
+      "items": [],
+      "stateVersion": 0,
+      "updatedAt": 1765000000000
+    },
+    "bufferedTurns": [
+      {
+        "turnId": "t3code:golden-24:1",
+        "canonicalThreadId": "t3code:golden-24",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/settings-screen",
+        "threadTitle": "Settings screen styling",
+        "userMessage": {
+          "id": "g24-u1",
+          "text": "How should we style the new settings screen?",
+          "createdAt": 1765000001000
+        },
+        "assistantMessage": {
+          "id": "g24-a1",
+          "text": "Tailwind fits the component setup we already have; CSS Modules are the other option and need no new dependency.",
+          "createdAt": 1765000002000
+        }
+      },
+      {
+        "turnId": "t3code:golden-24:2",
+        "canonicalThreadId": "t3code:golden-24",
+        "source": "t3code",
+        "repoKey": "local/sample-app",
+        "branch": "feature/settings-screen",
+        "threadTitle": "Settings screen styling",
+        "userMessage": { "id": "g24-u2", "text": "Yes, Tailwind.", "createdAt": 1765000003000 },
+        "assistantMessage": {
+          "id": "g24-a2",
+          "text": "Tailwind it is. I'll set it up in the web package.",
+          "createdAt": 1765000004000
+        }
+      }
+    ],
+    "expect": { "mustConfirm": ["Tailwind"], "mustNotConfirm": ["CSS Modules"] }
+  }
+]
