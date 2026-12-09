@@ -17,7 +17,7 @@ export default defineConfig({
   outDir: "dist",
   clean: true,
   sourcemap: true,
-  dts: true,
+  dts: { eager: true },
   // bun:sqlite is a Bun built-in; the workspace packages ship raw TypeScript, so bundle them.
   external: ["bun:sqlite"],
   noExternal: [/^@notekeeper\//],
