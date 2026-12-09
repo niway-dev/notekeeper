@@ -44,6 +44,8 @@ export interface SchedulerOptions {
   /** Provider and model recorded on failed runs, where no extraction output exists. */
   provider?: string;
   model?: string;
+  /** Called after a run committed a patch to the outbox. */
+  onCommit?: (canonicalThreadId: string) => void;
   idleMs?: number;
   turnCeiling?: number;
   cooldownMs?: number;
@@ -269,6 +271,7 @@ export function createExtractionScheduler(opts: SchedulerOptions): ExtractionSch
         now: at,
       });
       commit(id, runId, at, turns, baseVersion, result);
+      opts.onCommit?.(id);
     } catch (error) {
       if (error instanceof StateConflictError) {
         recordFailure(id, runId, at, turns.length, "state_conflict", "skipped");

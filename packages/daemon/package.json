@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Passive local daemon for notekeeper",
   "license": "MIT",
+  "bin": {
+    "notekeeper": "./dist/bin.mjs"
+  },
   "files": [
     "dist",
     "src"

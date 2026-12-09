@@ -63,7 +63,7 @@ describe("anti-recursion layers", () => {
         };
       },
     });
-    const { makeInput } = await import("./claude-cli.test");
+    const { makeInput } = await import("./test-helpers");
     await extractor.extract(makeInput());
     const req = calls[0]!;
     expect(req.args).toContain("--no-session-persistence");

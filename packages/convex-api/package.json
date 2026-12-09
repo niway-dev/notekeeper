@@ -6,13 +6,18 @@
   "scripts": {
     "dev": "convex dev",
     "dev:setup": "convex dev --configure --until-success",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check-types": "tsc --noEmit -p convex/tsconfig.json"
   },
   "dependencies": {
-    "convex": "catalog:"
+    "@notekeeper/domain": "workspace:*",
+    "convex": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
     "@notekeeper/config": "workspace:*",
+    "convex-test": "^0.0.76",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

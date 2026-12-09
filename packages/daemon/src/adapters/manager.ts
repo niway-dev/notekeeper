@@ -19,6 +19,8 @@ export interface AdapterManagerOptions {
   log: AdapterLog;
   /** Quiet period after a watcher fires before a pass runs. Defaults to 1000 ms. */
   debounceMs?: number;
+  /** Called after each pass with the threads that received new turns. */
+  onIngested?: (canonicalThreadIds: string[]) => void;
 }
 
 export interface AdapterManager {
@@ -66,12 +68,15 @@ export function createAdapterManager(options: AdapterManagerOptions): AdapterMan
   }
 
   /** Writes threads first (turns reference them by foreign key), then the turns. */
-  function persist(result: IngestResult): number {
+  function persist(result: IngestResult, touched: Set<string>): number {
     return db.raw.transaction(() => {
       for (const thread of result.threads) db.threads.upsert(toThreadRow(thread, machineId));
       let inserted = 0;
       for (const turn of result.turns) {
-        if (db.turns.insertIfAbsent(toNewTurn(turn))) inserted += 1;
+        if (db.turns.insertIfAbsent(toNewTurn(turn))) {
+          inserted += 1;
+          touched.add(turn.canonicalThreadId);
+        }
       }
       return inserted;
     })();
@@ -82,12 +87,13 @@ export function createAdapterManager(options: AdapterManagerOptions): AdapterMan
     const ctx = makeContext(owned);
     const perSource: Record<string, number> = {};
     let turnsIngested = 0;
+    const touched = new Set<string>();
 
     for (const adapter of adapters) {
       perSource[adapter.source] ??= 0;
       try {
         const result = await adapter.ingest(ctx);
-        const inserted = persist(result);
+        const inserted = persist(result, touched);
         perSource[adapter.source] = (perSource[adapter.source] ?? 0) + inserted;
         turnsIngested += inserted;
       } catch (error) {
@@ -95,6 +101,13 @@ export function createAdapterManager(options: AdapterManagerOptions): AdapterMan
       }
     }
 
+    if (touched.size > 0) {
+      try {
+        options.onIngested?.([...touched]);
+      } catch (error) {
+        log("error", `onIngested failed: ${describe(error)}`);
+      }
+    }
     return { turnsIngested, perSource };
   }
 

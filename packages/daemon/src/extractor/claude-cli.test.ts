@@ -3,8 +3,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { ExtractionInput } from "@notekeeper/application/working-memory";
-
 import {
   buildChildEnv,
   buildClaudeArgv,
@@ -15,55 +13,8 @@ import {
 } from "./claude-cli";
 import { buildExtractionPrompt, EXTRACT_SENTINEL, MAX_MESSAGE_CHARS } from "./prompt";
 import { EXTRACTION_JSON_SCHEMA } from "./schema";
+import { makeInput } from "./test-helpers";
 import type { SpawnRequest, SpawnResult } from "./spawn";
-
-export function makeInput(overrides: Partial<ExtractionInput> = {}): ExtractionInput {
-  return {
-    canonicalThreadId: "claude-code:abc",
-    threadTitle: "Cache layer",
-    repoKey: "github.com/x/y",
-    currentState: {
-      canonicalThreadId: "claude-code:abc",
-      brief: "Designing the cache.",
-      items: [
-        {
-          id: "i1",
-          kind: "decision",
-          status: "confirmed",
-          text: "Human edited decision",
-          sourceRef: { messageId: "m0", quote: "q" },
-          editedByHuman: true,
-          createdAt: 1,
-          updatedAt: 1,
-        },
-        {
-          id: "i2",
-          kind: "open_question",
-          status: "open",
-          text: "Eviction policy?",
-          sourceRef: { messageId: "m0", quote: "q" },
-          editedByHuman: false,
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      ],
-      stateVersion: 1,
-    } as ExtractionInput["currentState"],
-    bufferedTurns: [
-      {
-        turnId: "t1",
-        canonicalThreadId: "claude-code:abc",
-        source: "claude-code",
-        repoKey: "github.com/x/y",
-        branch: null,
-        threadTitle: "Cache layer",
-        userMessage: { id: "u1", text: "go with option B", createdAt: 1 },
-        assistantMessage: { id: "a1", text: "Done.", createdAt: 2 },
-      },
-    ],
-    ...overrides,
-  };
-}
 
 const ok = (stdout: string, extra: Partial<SpawnResult> = {}): SpawnResult => ({
   stdout,

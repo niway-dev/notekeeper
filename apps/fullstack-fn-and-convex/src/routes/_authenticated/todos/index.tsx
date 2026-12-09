@@ -15,7 +15,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   Label,
   Select,
   SelectContent,
@@ -30,7 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@notekeeper/web-ui";
-import { Plus, Trash2, ChevronLeft, ChevronRight, Tag, Pencil } from "lucide-react";
+import { Plus, Trash2, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import { useState } from "react";
 import {
   useTodos,
@@ -39,13 +38,6 @@ import {
   useUpdateTodo,
   useDeleteTodo,
 } from "@/hooks/use-todos";
-import { useCategories, useCreateCategory, useDeleteCategory } from "@/hooks/use-categories";
-import {
-  useConvexTodos,
-  useCreateConvexTodo,
-  useUpdateConvexTodo,
-  useDeleteConvexTodo,
-} from "@/hooks/use-convex-todos";
 
 const styles = stylex.create({
   page: {
@@ -260,11 +252,8 @@ function TodosPage() {
         <h1 {...stylex.props(styles.title)}>Todos</h1>
       </div>
 
-      <CategoriesSection />
-
       <div {...stylex.props(styles.columns)}>
         <PostgresTodosColumn />
-        <ConvexTodosColumn />
       </div>
     </div>
   );
@@ -283,7 +272,8 @@ function PostgresTodosColumn() {
     page,
     limit: pagination.pageSize,
   });
-  const { data: categories } = useCategories();
+  // Categories lived in the removed Convex Todo demo; kept empty until a Postgres-backed source exists.
+  const categories: Category[] = [];
   const createTodo = useCreateTodo();
   const updateTodo = useUpdateTodo();
   const deleteTodo = useDeleteTodo();
@@ -569,248 +559,6 @@ function PostgresTodosColumn() {
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-function ConvexTodosColumn() {
-  const { data: todos, isPending, error } = useConvexTodos();
-  const createTodo = useCreateConvexTodo();
-  const updateTodo = useUpdateConvexTodo();
-  const deleteTodo = useDeleteConvexTodo();
-
-  const [newTitle, setNewTitle] = useState("");
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
-
-    try {
-      await createTodo({ title: newTitle.trim() });
-      setNewTitle("");
-      toast.success("Convex todo created");
-    } catch {
-      toast.error("Failed to create convex todo");
-    }
-  };
-
-  const handleToggle = async (id: string, completed: boolean) => {
-    try {
-      await updateTodo({ id: id as any, completed: !completed });
-    } catch {
-      toast.error("Failed to update convex todo");
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      await deleteTodo({ id: id as any });
-      toast.success("Convex todo deleted");
-    } catch {
-      toast.error("Failed to delete convex todo");
-    }
-  };
-
-  return (
-    <div>
-      <h2 {...stylex.props(styles.columnTitle)}>Convex Todos (Real-time)</h2>
-
-      <Card {...stylex.props(styles.cardMb4)}>
-        <CardContent {...stylex.props(styles.padded4)}>
-          <form onSubmit={handleCreate} {...stylex.props(styles.addForm)}>
-            <div {...stylex.props(styles.grow)}>
-              <Input
-                placeholder="Add a real-time todo..."
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-              />
-            </div>
-            <Button type="submit" disabled={!newTitle.trim()}>
-              <Plus {...stylex.props(styles.icon, styles.iconLeading)} />
-              Add
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      {isPending ? (
-        <Card>
-          <CardContent {...stylex.props(styles.skeletonList)}>
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={`skeleton-${i}`} {...stylex.props(styles.skeletonRow)}>
-                <Skeleton {...stylex.props(styles.skeletonDot)} />
-                <Skeleton {...stylex.props(styles.skeletonLine)} />
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      ) : error ? (
-        <Card>
-          <CardContent {...stylex.props(styles.emptyState)}>
-            <p {...stylex.props(styles.errorText)}>Failed to load convex todos</p>
-          </CardContent>
-        </Card>
-      ) : !todos || todos.length === 0 ? (
-        <Card>
-          <CardContent {...stylex.props(styles.emptyState)}>
-            <p {...stylex.props(styles.muted)}>No convex todos yet. Create one above!</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead {...stylex.props(styles.colCheck)} />
-                <TableHead>Title</TableHead>
-                <TableHead {...stylex.props(styles.colActionsNarrow)}>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {todos.map((todo) => (
-                <TableRow key={todo._id}>
-                  <TableCell>
-                    <Checkbox
-                      checked={todo.completed}
-                      onCheckedChange={() => handleToggle(todo._id, todo.completed)}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <span {...stylex.props(styles.rowTitle, todo.completed && styles.rowTitleDone)}>
-                      {todo.title}
-                    </span>
-                  </TableCell>
-                  <TableCell {...stylex.props(styles.alignRight)}>
-                    <Button variant="ghost" size="sm" onClick={() => handleDelete(todo._id)}>
-                      <Trash2 {...stylex.props(styles.icon, styles.iconDanger)} />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-      )}
-    </div>
-  );
-}
-
-function CategoriesSection() {
-  const { data: categories, isPending } = useCategories();
-  const createCategory = useCreateCategory();
-  const deleteCategory = useDeleteCategory();
-
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [type, setType] = useState<"general" | "user-personal">("general");
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-
-    try {
-      await createCategory({ name: name.trim(), type });
-      setName("");
-      setType("general");
-      setOpen(false);
-      toast.success("Category created");
-    } catch {
-      toast.error("Failed to create category");
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      await deleteCategory({ id: id as any });
-      toast.success("Category deleted");
-    } catch {
-      toast.error("Failed to delete category");
-    }
-  };
-
-  return (
-    <Card {...stylex.props(styles.cardMb6)}>
-      <CardContent {...stylex.props(styles.padded4)}>
-        <div {...stylex.props(styles.cardHeaderRow)}>
-          <div {...stylex.props(styles.rowCenter)}>
-            <Tag {...stylex.props(styles.icon, styles.iconMuted)} />
-            <span {...stylex.props(styles.labelText)}>Categories</span>
-          </div>
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger render={<Button variant="outline" size="sm" />}>
-              <Plus {...stylex.props(styles.icon, styles.iconLeadingSm)} />
-              Add Category
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>New Category</DialogTitle>
-                <DialogDescription>Create a new category to organize your todos.</DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleCreate} {...stylex.props(styles.formStack)}>
-                <div {...stylex.props(styles.fieldStack)}>
-                  <Label htmlFor="category-name">Name</Label>
-                  <Input
-                    id="category-name"
-                    placeholder="e.g. Work, Personal, Shopping"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    autoFocus
-                  />
-                </div>
-                <div {...stylex.props(styles.fieldStack)}>
-                  <Label>Type</Label>
-                  <Select
-                    value={type}
-                    onValueChange={(val) => setType(val as "general" | "user-personal")}
-                  >
-                    <SelectTrigger {...stylex.props(styles.fullWidth)}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="general">General</SelectItem>
-                      <SelectItem value="user-personal">Personal</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <DialogFooter>
-                  <Button type="submit" disabled={!name.trim()}>
-                    Create
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
-
-        {isPending ? (
-          <div {...stylex.props(styles.gap2)}>
-            <Skeleton {...stylex.props(styles.pillSkeleton)} />
-            <Skeleton {...stylex.props(styles.pillSkeleton)} />
-            <Skeleton {...stylex.props(styles.pillSkeleton)} />
-          </div>
-        ) : !categories || categories.length === 0 ? (
-          <p {...stylex.props(styles.smallMuted)}>No categories yet.</p>
-        ) : (
-          <div {...stylex.props(styles.chips)}>
-            {categories.map((cat) => (
-              <Badge
-                key={cat._id}
-                variant={cat.type === "general" ? "default" : "secondary"}
-                {...stylex.props(styles.badgeGap)}
-              >
-                {cat.name}
-                <button
-                  type="button"
-                  onClick={() => handleDelete(cat._id)}
-                  {...stylex.props(styles.removeButton)}
-                >
-                  &times;
-                </button>
-              </Badge>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 
