@@ -67,7 +67,10 @@ export function createAdapterManager(options: AdapterManagerOptions): AdapterMan
     return owned;
   }
 
-  /** Writes threads first (turns reference them by foreign key), then the turns. */
+  /**
+   * Writes threads first (turns reference them by foreign key), then the turns, then the cursors,
+   * all in one transaction: a failure leaves the cursors where they were.
+   */
   function persist(result: IngestResult, touched: Set<string>): number {
     return db.raw.transaction(() => {
       for (const thread of result.threads) db.threads.upsert(toThreadRow(thread, machineId));
@@ -78,6 +81,7 @@ export function createAdapterManager(options: AdapterManagerOptions): AdapterMan
           touched.add(turn.canonicalThreadId);
         }
       }
+      for (const cursor of result.cursors) db.cursors.upsert(cursor);
       return inserted;
     })();
   }
@@ -162,7 +166,7 @@ function toThreadRow(meta: ThreadMeta, machineId: string): Omit<ThreadRow, "upda
     branch: meta.branch,
     title: meta.title,
     machine_id: machineId,
-    archived: 0,
+    archived: meta.archived ? 1 : 0,
     last_turn_at: meta.lastTurnAt,
   };
 }
