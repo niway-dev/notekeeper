@@ -315,15 +315,25 @@ export function createExtractionScheduler(opts: SchedulerOptions): ExtractionSch
       )
       .finally(() => {
         inFlight.delete(id);
-        drainQueue();
-        // Turns that arrived during the run (or a failed run) get a fresh debounce.
-        if (
-          !disposed &&
-          !timers.has(id) &&
-          !pendingQueue.has(id) &&
-          db.turns.listUnextracted(id).length > 0
-        ) {
-          schedule(id, idleMs, "idle");
+        // Post-run bookkeeping must never reject the run: callers awaiting it (and the
+        // queued callers resolved from it) already have their outcome.
+        try {
+          drainQueue();
+        } catch {
+          // Entries left in the queue are retried on the next drain (whenIdle or a slot freeing).
+        }
+        try {
+          // Turns that arrived during the run (or a failed run) get a fresh debounce.
+          if (
+            !disposed &&
+            !timers.has(id) &&
+            !pendingQueue.has(id) &&
+            db.turns.listUnextracted(id).length > 0
+          ) {
+            schedule(id, idleMs, "idle");
+          }
+        } catch {
+          // The unextracted turns are picked up by the next notifyTurn.
         }
       });
     inFlight.set(id, promise);
@@ -351,9 +361,19 @@ export function createExtractionScheduler(opts: SchedulerOptions): ExtractionSch
       }
       const entry = pendingQueue.get(nextId!)!;
       pendingQueue.delete(nextId!);
-      void startRun(nextId!, entry.trigger).then((outcome) => {
-        for (const resolve of entry.deferred) resolve(outcome);
-      });
+      void startRun(nextId!, entry.trigger).then(
+        (outcome) => {
+          for (const resolve of entry.deferred) resolve(outcome);
+        },
+        (error) => {
+          const failed: RunOutcome = {
+            status: "failed",
+            runId: "",
+            error: error instanceof Error ? error.message : String(error),
+          };
+          for (const resolve of entry.deferred) resolve(failed);
+        },
+      );
     }
   };
 

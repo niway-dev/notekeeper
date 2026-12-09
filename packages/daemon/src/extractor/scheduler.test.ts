@@ -521,4 +521,104 @@ describe("global concurrency cap", () => {
       expect(started.length).toBe(3);
     }
   });
+
+  const seedRun = (id: string, status: "succeeded" | "failed", at: number, n: number) => {
+    const runId = `seed-${id}-${n}`;
+    db.extractorRuns.insert({
+      run_id: runId,
+      canonical_thread_id: id,
+      provider: "fake",
+      model: "fake-model",
+      turns_count: 1,
+      started_at: at,
+    });
+    db.extractorRuns.finish(runId, {
+      status,
+      duration_ms: 1,
+      finished_at: at,
+      ...(status === "failed" ? { error_message: "seed" } : {}),
+    });
+  };
+
+  it("resolves a queued refresh as failed when post-run bookkeeping throws", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("c", 30);
+    addThread("d", 5);
+    addTurnsTo("a", 4);
+    addTurnsTo("b", 4);
+    addTurnsTo("c", 1, false);
+    addTurnsTo("d", 4);
+    const queued = capped.refresh("c");
+    const original = db.turns.listUnextracted;
+    db.turns.listUnextracted = (id: string) => {
+      if (id === "c") throw new Error("bookkeeping boom");
+      return original(id);
+    };
+
+    await releaseRun("a");
+    const outcome = await Promise.race([
+      queued,
+      new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 200)),
+    ]);
+    expect(outcome).toMatchObject({ status: "failed" });
+    // The slot and the queue entry were released: d started and whenIdle drains.
+    expect(started).toEqual(["a", "b", "d"]);
+    db.turns.listUnextracted = original;
+    await releaseRun("b");
+    await releaseRun("d");
+    await capped.whenIdle();
+  });
+
+  it("evaluates the cooldown when a queued run starts, not when it is queued", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("c", 30);
+    addTurnsTo("a", 4);
+    addTurnsTo("b", 4);
+    seedRun("c", "succeeded", clock.time, 1);
+    clock.time += 1_000; // c ran 1s ago: inside the 15s cooldown
+    addTurnsTo("c", 4); // queued as a ceiling run
+    expect(started).toEqual(["a", "b"]);
+
+    clock.time += 20_000; // cooldown elapsed while c waited
+    await releaseRun("a");
+    expect(started).toEqual(["a", "b", "c"]);
+    await releaseRun("b");
+    await releaseRun("c");
+    await capped.whenIdle();
+  });
+
+  it("evaluates the circuit breaker when a queued run starts, not when it is queued", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("c", 30);
+    addTurnsTo("a", 4);
+    addTurnsTo("b", 4);
+    for (let n = 1; n <= 3; n++) seedRun("c", "failed", clock.time, n); // breaker open for 5 min
+    clock.time += 1_000;
+    addTurnsTo("c", 4); // queued as a ceiling run while the breaker is open
+    expect(started).toEqual(["a", "b"]);
+
+    clock.time += 6 * 60_000; // breaker pause ended while c waited
+    await releaseRun("a");
+    expect(started).toEqual(["a", "b", "c"]);
+    await releaseRun("b");
+    await releaseRun("c");
+    await capped.whenIdle();
+  });
+
+  it("skips a queued run whose breaker is still open at dequeue time", async () => {
+    addThread("a", 10);
+    addThread("b", 20);
+    addThread("c", 30);
+    addTurnsTo("a", 4);
+    addTurnsTo("b", 4);
+    for (let n = 1; n <= 3; n++) seedRun("c", "failed", clock.time, n);
+    addTurnsTo("c", 4);
+    await releaseRun("a");
+    expect(started).toEqual(["a", "b"]);
+    await releaseRun("b");
+    await capped.whenIdle();
+  });
 });
