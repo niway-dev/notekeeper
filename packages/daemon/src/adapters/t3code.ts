@@ -10,6 +10,7 @@ import {
   type NormalizedTurn,
 } from "@notekeeper/domain/working-memory";
 
+import { DEFAULT_INITIAL_LOOKBACK_MS } from "./types";
 import type { AdapterContext, IngestResult, SourceAdapter, ThreadMeta } from "./types";
 
 const SOURCE = "t3code" as const;
@@ -35,6 +36,13 @@ export interface T3CodeAdapterOptions {
   /** Maps a project workspace root to a repoKey. Inject in tests to avoid spawning git. */
   resolveRepoKey?: RepoKeyResolver;
   pollMs?: number;
+  /**
+   * How far back the first run (no cursor yet) reads. Defaults to 7 days; `0` or less reads the
+   * whole history. Ignored once a cursor exists.
+   */
+  initialLookbackMs?: number;
+  /** Clock used to place the lookback window. Injected in tests. */
+  now?: () => number;
 }
 
 export function resolveT3UserdataDir(
@@ -85,6 +93,7 @@ interface ThreadInfoRow {
   workspace_root: string;
   branch: string | null;
   worktree_path: string | null;
+  archived_at: string | null;
 }
 
 /** Text of a message: payload text (string or text blocks only), else search_text. */
@@ -120,6 +129,8 @@ export function createT3CodeAdapter(options: T3CodeAdapterOptions = {}): SourceA
   const dbPath = join(dir, DB_FILE);
   const resolveRepoKey = options.resolveRepoKey ?? gitRepoKeyResolver();
   const pollMs = options.pollMs ?? POLL_MS;
+  const initialLookbackMs = Math.max(0, options.initialLookbackMs ?? DEFAULT_INITIAL_LOOKBACK_MS);
+  const now = options.now ?? Date.now;
   let lastWarning: string | null = null;
 
   function warnOnce(ctx: AdapterContext, message: string): void {
@@ -200,12 +211,16 @@ export function createT3CodeAdapter(options: T3CodeAdapterOptions = {}): SourceA
     },
 
     async ingest(ctx): Promise<IngestResult> {
-      const result: IngestResult = { turns: [], threads: [] };
+      const result: IngestResult = { turns: [], threads: [], cursors: [] };
       const db = open(ctx);
       if (!db) return result;
       try {
         const cursor = ctx.db.cursors.get(SOURCE, CURSOR_KEY);
-        const since = cursor?.last_timestamp ?? "";
+        // First run: bound the backfill to the lookback window instead of reading all history.
+        const anchored = cursor === null && initialLookbackMs > 0;
+        const since =
+          cursor?.last_timestamp ??
+          (anchored ? new Date(now() - initialLookbackMs).toISOString() : "");
 
         // Completed runs of live, top-level threads whose messages are all final. The cursor is the
         // later of the run's last message update and its completed_at: finalizing a streaming
@@ -241,7 +256,8 @@ export function createT3CodeAdapter(options: T3CodeAdapterOptions = {}): SourceA
         const threadStmt = db.query(
           `SELECT t.title AS title, p.workspace_root AS workspace_root,
                   json_extract(t.payload_json, '$.branch') AS branch,
-                  json_extract(t.payload_json, '$.worktreePath') AS worktree_path
+                  json_extract(t.payload_json, '$.worktreePath') AS worktree_path,
+                  t.archived_at AS archived_at
            FROM orchestration_v2_projection_threads t
            JOIN projection_projects p ON p.project_id = t.project_id
            WHERE t.thread_id = $id`,
@@ -308,12 +324,14 @@ export function createT3CodeAdapter(options: T3CodeAdapterOptions = {}): SourceA
             branch: info.branch,
             title: info.title,
             lastTurnAt: Math.max(prior?.lastTurnAt ?? 0, lastTurnAt),
+            archived: Boolean(info.archived_at),
           });
         }
 
         result.threads = [...threads.values()];
-        if (maxUpdated !== since) {
-          ctx.db.cursors.upsert({
+        // An anchor cursor is emitted even with no runs, so the window stops sliding forward.
+        if (maxUpdated !== since || anchored) {
+          result.cursors.push({
             source: SOURCE,
             cursor_key: CURSOR_KEY,
             file_path: dbPath,

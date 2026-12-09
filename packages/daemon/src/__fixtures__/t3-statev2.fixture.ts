@@ -132,13 +132,14 @@ export class T3Fixture {
     branch?: string | null;
     worktreePath?: string | null;
     deletedAt?: string | null;
+    archivedAt?: string | null;
   }): void {
     this.db
       .query(
         `INSERT INTO orchestration_v2_projection_threads
          (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
-          created_at, updated_at, deleted_at, payload_json)
-         VALUES (?, ?, ?, 'claudeAgent', 'full-access', 'default', ?, ?, ?, ?)`,
+          created_at, updated_at, deleted_at, archived_at, payload_json)
+         VALUES (?, ?, ?, 'claudeAgent', 'full-access', 'default', ?, ?, ?, ?, ?)`,
       )
       .run(
         opts.id,
@@ -147,6 +148,7 @@ export class T3Fixture {
         "2026-01-01T00:00:00.000Z",
         "2026-01-01T00:00:00.000Z",
         opts.deletedAt ?? null,
+        opts.archivedAt ?? null,
         JSON.stringify({
           id: opts.id,
           branch: opts.branch ?? null,
