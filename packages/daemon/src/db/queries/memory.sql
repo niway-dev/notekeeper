@@ -1,14 +1,16 @@
 -- name: getMemoryCache
-SELECT canonical_thread_id, state_json, state_version, updated_at
+SELECT canonical_thread_id, state_json, state_version, last_synced_version, brief_edited_by_human, updated_at
 FROM memory_cache
 WHERE canonical_thread_id = :canonical_thread_id;
 
 -- name: putMemoryCache
-INSERT INTO memory_cache (canonical_thread_id, state_json, state_version, updated_at)
-VALUES (:canonical_thread_id, :state_json, :state_version, :updated_at)
+INSERT INTO memory_cache (canonical_thread_id, state_json, state_version, last_synced_version, brief_edited_by_human, updated_at)
+VALUES (:canonical_thread_id, :state_json, :state_version, COALESCE(:last_synced_version, 0), COALESCE(:brief_edited_by_human, 0), :updated_at)
 ON CONFLICT (canonical_thread_id) DO UPDATE SET
   state_json = excluded.state_json,
   state_version = excluded.state_version,
+  last_synced_version = COALESCE(:last_synced_version, memory_cache.last_synced_version),
+  brief_edited_by_human = COALESCE(:brief_edited_by_human, memory_cache.brief_edited_by_human),
   updated_at = excluded.updated_at;
 
 -- name: insertExtractorRun

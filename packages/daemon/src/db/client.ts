@@ -52,8 +52,22 @@ export interface MemoryCacheRow {
   canonical_thread_id: string;
   state_json: string;
   state_version: number;
+  /** Last Convex `stateVersion` this machine acknowledged through a sync response. */
+  last_synced_version: number;
+  /** 1 once Convex reported a human-edited brief; 0 otherwise. */
+  brief_edited_by_human: number;
   updated_at: number;
 }
+
+/** Sync columns are optional: omitted (or null) values keep what is already stored. */
+export type PutMemoryCacheInput = Pick<
+  MemoryCacheRow,
+  "canonical_thread_id" | "state_json" | "state_version"
+> & {
+  updated_at?: number;
+  last_synced_version?: number | null;
+  brief_edited_by_human?: number | null;
+};
 
 export interface OutboxRow {
   patch_id: string;
@@ -127,6 +141,11 @@ function loadQueries(): Map<string, string> {
   return queries;
 }
 
+const MEMORY_CACHE_SYNC_COLUMNS = [
+  ["last_synced_version", "INTEGER NOT NULL DEFAULT 0"],
+  ["brief_edited_by_human", "INTEGER NOT NULL DEFAULT 0"],
+] as const;
+
 type Params = Record<string, string | number | bigint | boolean | null>;
 
 export interface NotekeeperDb {
@@ -149,7 +168,7 @@ export interface NotekeeperDb {
   };
   memory: {
     get(canonicalThreadId: string): MemoryCacheRow | null;
-    put(row: Omit<MemoryCacheRow, "updated_at"> & { updated_at?: number }): void;
+    put(row: PutMemoryCacheInput): void;
   };
   outbox: {
     /** Returns true when enqueued, false when patch_id already existed. */
@@ -191,10 +210,22 @@ export function openDb(path: string = resolveDbPath()): NotekeeperDb {
   const exec = (name: string, params: Params): number => db.query(text(name)).run(params).changes;
   const now = () => Date.now();
 
+  // CREATE TABLE IF NOT EXISTS leaves an older table untouched, so columns added later
+  // are applied here, only when missing (idempotent).
+  const addMissingColumns = (table: string, columns: readonly (readonly [string, string])[]) => {
+    const present = new Set(
+      (db.query(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name),
+    );
+    for (const [name, definition] of columns) {
+      if (!present.has(name)) db.run(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+    }
+  };
+
   return {
     raw: db,
     migrate() {
       db.exec(readFileSync(SCHEMA_URL, "utf8"));
+      addMissingColumns("memory_cache", MEMORY_CACHE_SYNC_COLUMNS);
     },
     close() {
       db.close();
@@ -221,7 +252,13 @@ export function openDb(path: string = resolveDbPath()): NotekeeperDb {
     },
     memory: {
       get: (canonical_thread_id) => one("getMemoryCache", { canonical_thread_id }),
-      put: (row) => void exec("putMemoryCache", { ...row, updated_at: row.updated_at ?? now() }),
+      put: (row) =>
+        void exec("putMemoryCache", {
+          ...row,
+          last_synced_version: row.last_synced_version ?? null,
+          brief_edited_by_human: row.brief_edited_by_human ?? null,
+          updated_at: row.updated_at ?? now(),
+        }),
     },
     outbox: {
       enqueue: (patch) =>

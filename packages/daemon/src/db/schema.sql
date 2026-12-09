@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS memory_cache (
   canonical_thread_id TEXT PRIMARY KEY REFERENCES threads(canonical_thread_id),
   state_json TEXT NOT NULL,
   state_version INTEGER NOT NULL DEFAULT 0,
+  last_synced_version INTEGER NOT NULL DEFAULT 0,
+  brief_edited_by_human INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 );
 

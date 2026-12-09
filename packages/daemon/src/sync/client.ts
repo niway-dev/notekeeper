@@ -11,6 +11,7 @@ export interface SyncThreadMeta {
   hostname: string;
   platform: string;
   daemonVersion: string;
+  archived?: boolean;
 }
 
 export interface SyncRequest {
@@ -26,10 +27,17 @@ export const SyncResponseSchema = z.object({
   status: z.enum(["applied", "duplicate"]),
   stateVersion: z.number().int().nonnegative(),
   humanEditedItems: z.array(MemoryItemSchema),
+  humanRemovedItemIds: z.array(z.string()).default([]),
+  humanBrief: z
+    .object({ brief: z.string(), editedByHuman: z.literal(true) })
+    .nullable()
+    .default(null),
 });
 export type SyncResponse = z.infer<typeof SyncResponseSchema>;
 
 export const PendingRefreshesSchema = z.object({ canonicalThreadIds: z.array(z.string()) });
+
+export const AckRefreshResponseSchema = z.object({ cleared: z.boolean() });
 
 /** Re-exported so wire-body builders can validate ops without importing the domain twice. */
 export const SyncOpsSchema = z.array(PatchOpSchema);
@@ -59,6 +67,8 @@ export interface SyncClientOptions {
 export interface SyncClient {
   sync(request: SyncRequest): Promise<SyncResponse>;
   pendingRefreshes(machineId: string): Promise<string[]>;
+  /** Clears a refresh request that produced no patch. Resolves to whether Convex cleared it. */
+  ackRefresh(canonicalThreadId: string, machineId: string): Promise<boolean>;
 }
 
 export function createSyncClient(options: SyncClientOptions): SyncClient {
@@ -110,6 +120,14 @@ export function createSyncClient(options: SyncClientOptions): SyncClient {
         PendingRefreshesSchema,
       );
       return result.canonicalThreadIds;
+    },
+    async ackRefresh(canonicalThreadId, machineId) {
+      const result = await call(
+        "/api/ack-refresh",
+        { method: "POST", body: JSON.stringify({ canonicalThreadId, machineId }) },
+        AckRefreshResponseSchema,
+      );
+      return result.cleared;
     },
   };
 }

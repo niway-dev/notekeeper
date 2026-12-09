@@ -18,12 +18,23 @@ let logs: string[];
 let seen: Array<{ url: string; body: any; auth: string | null }>;
 let respond: (url: string, body: any) => Response | Promise<Response>;
 let refreshed: string[];
+let refreshOutcome: (id: string) => { enqueuedPatch: boolean } | void | Promise<unknown>;
 
-const ok = (extra: Partial<{ status: string; stateVersion: number; items: MemoryItem[] }> = {}) =>
+const ok = (
+  extra: Partial<{
+    status: string;
+    stateVersion: number;
+    items: MemoryItem[];
+    removedIds: string[];
+    humanBrief: { brief: string; editedByHuman: true } | null;
+  }> = {},
+) =>
   Response.json({
     status: extra.status ?? "applied",
     stateVersion: extra.stateVersion ?? 1,
     humanEditedItems: extra.items ?? [],
+    humanRemovedItemIds: extra.removedIds ?? [],
+    humanBrief: extra.humanBrief ?? null,
   });
 
 const item = (id: string, text: string, editedByHuman = true): MemoryItem => ({
@@ -89,6 +100,7 @@ beforeEach(() => {
   logs = [];
   seen = [];
   refreshed = [];
+  refreshOutcome = () => undefined;
   respond = () => ok();
   const fetchImpl: FetchLike = async (url, init) => {
     seen.push({
@@ -105,7 +117,10 @@ beforeEach(() => {
     daemonVersion: "1.2.3",
     now: () => t,
     log: (l, m) => logs.push(`${l}: ${m}`),
-    onRefreshRequested: (id) => void refreshed.push(id),
+    onRefreshRequested: (id) => {
+      refreshed.push(id);
+      return refreshOutcome(id) as never;
+    },
   });
 });
 
@@ -214,6 +229,135 @@ describe("OutboxSyncWorker", () => {
     respond = () => ok({ stateVersion: 1, items: [item("h1", "edited")] });
     await worker.flush();
     expect(db.memory.get(THREAD)!.state_version).toBe(4);
+  });
+
+  it("removes human-deleted items from memory_cache and bumps state_version", async () => {
+    enqueue(1);
+    respond = () => ok({ stateVersion: 2, removedIds: ["h1", "never-seen"] });
+    await worker.flush();
+    const row = db.memory.get(THREAD)!;
+    const state = JSON.parse(row.state_json);
+    expect(state.items.map((i: MemoryItem) => i.id)).toEqual([]);
+    expect(row.state_version).toBe(4);
+    expect(state.stateVersion).toBe(4);
+    expect(row.last_synced_version).toBe(2);
+  });
+
+  it("treats a removal id that is not present locally as a no-op but still advances last_synced_version", async () => {
+    enqueue(1);
+    respond = () => ok({ stateVersion: 6, removedIds: ["never-seen"] });
+    await worker.flush();
+    const row = db.memory.get(THREAD)!;
+    expect(row.state_version).toBe(3);
+    expect(row.last_synced_version).toBe(6);
+  });
+
+  it("applies a human-edited brief and flags it", async () => {
+    enqueue(1);
+    respond = () => ok({ stateVersion: 2, humanBrief: { brief: "Edited", editedByHuman: true } });
+    await worker.flush();
+    const row = db.memory.get(THREAD)!;
+    expect(JSON.parse(row.state_json).brief).toBe("Edited");
+    expect(row.brief_edited_by_human).toBe(1);
+    expect(row.state_version).toBe(4);
+    expect(row.last_synced_version).toBe(2);
+  });
+
+  it("does not create a synthetic memory row when the server has nothing for an unknown thread", async () => {
+    db.raw.exec("DELETE FROM memory_cache");
+    enqueue(1);
+    respond = () => ok({ stateVersion: 4 });
+    await worker.flush();
+    expect(db.memory.get(THREAD)).toBeNull();
+  });
+
+  it("sends the persisted last_synced_version as knownStateVersion and keeps it monotonic", async () => {
+    db.memory.put({
+      canonical_thread_id: THREAD,
+      state_json: db.memory.get(THREAD)!.state_json,
+      state_version: 3,
+      last_synced_version: 5,
+    });
+    enqueue(1);
+    enqueue(2);
+    respond = () => ok({ stateVersion: 9 });
+    await worker.flush();
+    expect(seen.map((s) => s.body.knownStateVersion)).toEqual([5, 9]);
+    expect(db.memory.get(THREAD)!.last_synced_version).toBe(9);
+    expect(db.memory.get(THREAD)!.state_version).toBe(3);
+    respond = () => ok({ stateVersion: 2 });
+    enqueue(3);
+    await worker.flush();
+    expect(db.memory.get(THREAD)!.last_synced_version).toBe(9);
+  });
+
+  it("forwards threadMeta.archived from the local thread row", async () => {
+    enqueue(1);
+    await worker.flush();
+    expect(seen[0]!.body.threadMeta.archived).toBe(false);
+    db.threads.upsert({ ...db.threads.get(THREAD)!, archived: 1 });
+    enqueue(2);
+    await worker.flush();
+    expect(seen[1]!.body.threadMeta.archived).toBe(true);
+  });
+
+  describe("refresh acknowledgement", () => {
+    const acks = () => seen.filter((s) => s.url.endsWith("/api/ack-refresh"));
+    beforeEach(() => {
+      respond = (url) =>
+        url.includes("/api/pending-refreshes")
+          ? Response.json({ canonicalThreadIds: [THREAD, "other"] })
+          : Response.json({ cleared: true });
+    });
+
+    it("posts ack-refresh when the refresh produced no patch", async () => {
+      refreshOutcome = () => ({ enqueuedPatch: false });
+      await worker.checkRefreshes();
+      expect(acks().map((a) => a.body)).toEqual([
+        { canonicalThreadId: THREAD, machineId: "mach" },
+        { canonicalThreadId: "other", machineId: "mach" },
+      ]);
+      expect(acks()[0]!.auth).toBe("Bearer tok");
+    });
+
+    it("skips ack-refresh when a patch was enqueued or the callback returns nothing", async () => {
+      refreshOutcome = (id) => (id === THREAD ? { enqueuedPatch: true } : undefined);
+      await worker.checkRefreshes();
+      expect(acks()).toHaveLength(0);
+    });
+
+    it("skips ack-refresh when the refresh throws, and keeps going", async () => {
+      refreshOutcome = (id) => {
+        if (id === THREAD) throw new Error("boom");
+        return { enqueuedPatch: false };
+      };
+      await worker.checkRefreshes();
+      expect(acks().map((a) => a.body.canonicalThreadId)).toEqual(["other"]);
+      expect(logs.join("\n")).toContain("boom");
+    });
+
+    it("logs and continues when ack-refresh fails", async () => {
+      refreshOutcome = () => ({ enqueuedPatch: false });
+      respond = (url) =>
+        url.includes("/api/pending-refreshes")
+          ? Response.json({ canonicalThreadIds: [THREAD, "other"] })
+          : new Response("down", { status: 500 });
+      await worker.checkRefreshes();
+      expect(acks()).toHaveLength(2);
+      expect(logs.some((l) => l.startsWith("warn:") && l.includes("ack"))).toBe(true);
+      expect(worker.paused).toBe(false);
+    });
+
+    it("pauses sync when ack-refresh is unauthorized", async () => {
+      refreshOutcome = () => ({ enqueuedPatch: false });
+      respond = (url) =>
+        url.includes("/api/pending-refreshes")
+          ? Response.json({ canonicalThreadIds: [THREAD, "other"] })
+          : Response.json({ error: "unauthorized" }, { status: 401 });
+      await worker.checkRefreshes();
+      expect(worker.paused).toBe(true);
+      expect(acks()).toHaveLength(1);
+    });
   });
 
   it("invokes onRefreshRequested for pending refreshes", async () => {

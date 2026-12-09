@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, statSync, existsSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { initialLookbackMs, refreshResult } from "./cli";
 import { CliUsageError, parseCli } from "./cli/args";
 import {
   buildConnectionString,
@@ -88,6 +89,23 @@ describe("config file", () => {
     };
     expect(() => readConfigFile(write({ maxConcurrent: 0 }))).toThrow(/Invalid config/);
     expect(() => readConfigFile(write({ initialLookbackDays: -1 }))).toThrow(/Invalid config/);
+  });
+});
+
+describe("pipeline wiring", () => {
+  test("converts initialLookbackDays to milliseconds and preserves 0 and undefined", () => {
+    expect(initialLookbackMs({ initialLookbackDays: 14 })).toBe(14 * 86_400_000);
+    expect(initialLookbackMs({ initialLookbackDays: 0 })).toBe(0);
+    expect(initialLookbackMs({})).toBeUndefined();
+  });
+
+  test("reports enqueuedPatch only when an extraction applied ops", () => {
+    const succeeded = { status: "succeeded", runId: "r", turnsCount: 1 } as const;
+    expect(refreshResult({ ...succeeded, appliedOps: 2 })).toEqual({ enqueuedPatch: true });
+    expect(refreshResult({ ...succeeded, appliedOps: 0 })).toEqual({ enqueuedPatch: false });
+    expect(refreshResult({ status: "skipped", reason: "no_turns" })).toEqual({
+      enqueuedPatch: false,
+    });
   });
 });
 
