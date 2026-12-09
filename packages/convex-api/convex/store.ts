@@ -56,22 +56,28 @@ export async function humanEditedItemsSince(
 
 /**
  * Ids a human removed after the version the caller already knows about.
- * Removals leave no row behind, so they are read back from the human patch log.
+ * Removals leave no row behind, so they are read back from the patch log.
  * An id that exists again (re-added later) is not reported.
+ *
+ * The scan walks the log newest first and stops at the first row the caller
+ * already knows about (`stateVersion <= knownStateVersion`) or at the first
+ * legacy row without a `stateVersion`. Every patch row is stamped now and the
+ * stamp never decreases in commit order, so nothing older can be newer. This
+ * keeps a long-lived thread from reading its whole history on every sync.
  */
 export async function humanRemovedItemIdsSince(
   ctx: Ctx,
   canonicalThreadId: string,
   knownStateVersion: number,
 ): Promise<string[]> {
-  const patches = await ctx.db
+  const patches = ctx.db
     .query("memoryPatches")
     .withIndex("byThreadCreated", (q) => q.eq("canonicalThreadId", canonicalThreadId))
-    .collect();
+    .order("desc");
   const removed = new Set<string>();
-  for (const row of patches) {
+  for await (const row of patches) {
+    if (row.stateVersion === undefined || row.stateVersion <= knownStateVersion) break;
     if (row.actor !== "human") continue;
-    if (row.stateVersion === undefined || row.stateVersion <= knownStateVersion) continue;
     let ops: unknown;
     try {
       ops = JSON.parse(row.opsJson);

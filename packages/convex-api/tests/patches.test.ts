@@ -400,7 +400,7 @@ describe("human removal and brief reconciliation", () => {
       api.patches.applyFromDaemon,
       sync({ patchId: "p4", ops: [{ op: "remove", itemId: "d2" }], knownStateVersion: 0 }),
     );
-    expect(removal.humanRemovedItemIds).not.toContain("d2");
+    expect(removal.humanRemovedItemIds).toEqual([]);
   });
 
   it("skips legacy human patch rows that have no stateVersion", async () => {
@@ -423,6 +423,112 @@ describe("human removal and brief reconciliation", () => {
       sync({ patchId: "p2", ops: [], knownStateVersion: 0 }),
     );
     expect(res.humanRemovedItemIds).toEqual([]);
+  });
+
+  it("stops scanning the patch log at the first row the caller already knows about", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    const removal = (patchId: string, itemId: string, stateVersion: number, createdAt: number) => ({
+      patchId,
+      canonicalThreadId: CTID,
+      machineId: "m1",
+      actor: "human" as const,
+      opsJson: JSON.stringify([{ op: "remove", itemId }]),
+      appliedCount: 1,
+      skippedCount: 0,
+      stateVersion,
+      createdAt,
+    });
+    await t.run(async (ctx) => {
+      // Put the thread at v7 (the patch the test syncs next is stamped 7) and push the first
+      // sync's row to the very start of the log.
+      const thread = await ctx.db
+        .query("threads")
+        .withIndex("byCanonicalThreadId", (q) => q.eq("canonicalThreadId", CTID))
+        .unique();
+      await ctx.db.patch(thread!._id, { stateVersion: 7 });
+      const first = await ctx.db
+        .query("memoryPatches")
+        .withIndex("byPatchId", (q) => q.eq("patchId", "p1"))
+        .unique();
+      await ctx.db.patch(first!._id, { createdAt: 0 });
+      // Oldest first. "unreachable" sits below the boundary row with a version above what the
+      // caller knows, which cannot happen in a real log; it is only reachable by a full scan.
+      await ctx.db.insert("memoryPatches", removal("h-old", "unreachable", 50, 1));
+      for (let i = 0; i < 40; i += 1) {
+        await ctx.db.insert("memoryPatches", {
+          ...removal(`x-${i}`, `noise-${i}`, 5, 10 + i),
+          actor: "extractor",
+        });
+      }
+      await ctx.db.insert("memoryPatches", removal("h-new", "fresh", 7, 1_000));
+    });
+
+    const res = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [], knownStateVersion: 5 }),
+    );
+    expect(res.humanRemovedItemIds).toEqual(["fresh"]);
+  });
+
+  it("stops at a legacy row but still reports newer human removals", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    await t.run(async (ctx) => {
+      const base = {
+        canonicalThreadId: CTID,
+        machineId: "m1",
+        actor: "human" as const,
+        appliedCount: 1,
+        skippedCount: 0,
+      };
+      await ctx.db.insert("memoryPatches", {
+        ...base,
+        patchId: "legacy",
+        opsJson: JSON.stringify([{ op: "remove", itemId: "legacy-gone" }]),
+        createdAt: 1,
+      });
+      await ctx.db.insert("memoryPatches", {
+        ...base,
+        patchId: "stamped",
+        opsJson: JSON.stringify([{ op: "remove", itemId: "stamped-gone" }]),
+        stateVersion: 3,
+        createdAt: 2,
+      });
+    });
+    const res = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p2", ops: [], knownStateVersion: 0 }),
+    );
+    expect(res.humanRemovedItemIds).toEqual(["stamped-gone"]);
+  });
+
+  it("stops reporting a human brief once a later edit moves the thread past knownStateVersion", async () => {
+    const t = setup();
+    await t.mutation(api.patches.applyFromDaemon, sync());
+    await t.mutation(api.memory.humanEdit, {
+      token: TOKEN,
+      canonicalThreadId: CTID,
+      action: { type: "setBrief", brief: "Edited" },
+    }); // v2
+    await t.mutation(api.memory.humanEdit, {
+      token: TOKEN,
+      canonicalThreadId: CTID,
+      action: { type: "remove", itemId: "d1" },
+    }); // v3
+    await t.mutation(api.patches.applyFromDaemon, sync({ patchId: "p2", ops: [addItem("d9")] })); // v4
+
+    const known2 = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p3", ops: [], knownStateVersion: 2 }),
+    );
+    expect(known2.humanBrief).toBeNull();
+
+    const known1 = await t.mutation(
+      api.patches.applyFromDaemon,
+      sync({ patchId: "p4", ops: [], knownStateVersion: 1 }),
+    );
+    expect(known1.humanBrief).toEqual({ brief: "Edited", editedByHuman: true });
   });
 
   it("returns a human-edited brief newer than knownStateVersion", async () => {
