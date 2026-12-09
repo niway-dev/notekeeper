@@ -133,6 +133,61 @@ describe("store", () => {
     expect(db.memory.get("nope")).toBeNull();
   });
 
+  it("migrates a legacy 4-column memory_cache and preserves sync columns on put", () => {
+    const legacyDir = mkdtempSync(join(tmpdir(), "notekeeper-legacy-"));
+    const legacyPath = join(legacyDir, "legacy.sqlite");
+    try {
+      // A database created before the sync columns existed.
+      const first = openDb(legacyPath);
+      first.migrate();
+      first.raw.exec("DROP TABLE memory_cache");
+      first.raw.exec(
+        `CREATE TABLE memory_cache (
+           canonical_thread_id TEXT PRIMARY KEY REFERENCES threads(canonical_thread_id),
+           state_json TEXT NOT NULL,
+           state_version INTEGER NOT NULL DEFAULT 0,
+           updated_at INTEGER NOT NULL
+         )`,
+      );
+      first.threads.upsert(thread());
+      first.raw.exec(
+        `INSERT INTO memory_cache (canonical_thread_id, state_json, state_version, updated_at)
+         VALUES ('t3code:abc', '{}', 3, 1)`,
+      );
+      first.close();
+
+      const upgraded = openDb(legacyPath);
+      upgraded.migrate();
+      upgraded.migrate(); // idempotent
+      try {
+        const migrated = upgraded.memory.get("t3code:abc")!;
+        expect(migrated.state_version).toBe(3);
+        expect(migrated.last_synced_version).toBe(0);
+        expect(migrated.brief_edited_by_human).toBe(0);
+
+        const base = { canonical_thread_id: "t3code:abc", state_json: "{}", state_version: 4 };
+        upgraded.memory.put({ ...base, last_synced_version: 7, brief_edited_by_human: 1 });
+        // A put that omits the sync columns must keep the stored values.
+        upgraded.memory.put({ ...base, state_version: 5 });
+        const kept = upgraded.memory.get("t3code:abc")!;
+        expect(kept.state_version).toBe(5);
+        expect(kept.last_synced_version).toBe(7);
+        expect(kept.brief_edited_by_human).toBe(1);
+
+        // New rows default both columns to 0.
+        upgraded.threads.upsert(thread("t3code:new"));
+        upgraded.memory.put({ ...base, canonical_thread_id: "t3code:new" });
+        const fresh = upgraded.memory.get("t3code:new")!;
+        expect(fresh.last_synced_version).toBe(0);
+        expect(fresh.brief_edited_by_human).toBe(0);
+      } finally {
+        upgraded.close();
+      }
+    } finally {
+      rmSync(legacyDir, { recursive: true, force: true });
+    }
+  });
+
   it("returns outbox rows only when due and applies exponential backoff", () => {
     expect(
       db.outbox.enqueue({
