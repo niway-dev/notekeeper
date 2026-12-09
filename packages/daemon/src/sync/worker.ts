@@ -81,7 +81,9 @@ export interface OutboxSyncWorkerOptions {
   machineId: string;
   daemonVersion: string;
   /** Called when the web app asked for an immediate refresh of a thread. */
-  onRefreshRequested?: (canonicalThreadId: string) => void | Promise<void>;
+  onRefreshRequested?: (
+    canonicalThreadId: string,
+  ) => void | { enqueuedPatch: boolean } | Promise<void | { enqueuedPatch: boolean }>;
   log?: (level: "info" | "warn" | "error", message: string) => void;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -155,24 +157,45 @@ export function createOutboxSyncWorker(options: OutboxSyncWorkerOptions): Outbox
         hostname: host,
         platform,
         daemonVersion: options.daemonVersion,
+        archived: thread.archived === 1,
       },
       brief: briefOp?.op === "set_brief" ? briefOp.brief : null,
       ops: patch.ops,
-      // The patch's own base version is not stored; the cache is one ahead of it in the common case.
-      knownStateVersion: Math.max(0, (cached?.state_version ?? 0) - 1),
+      knownStateVersion: cached?.last_synced_version ?? 0,
     };
   };
 
-  /** Merges server-held human edits into memory_cache and bumps state_version if anything changed. */
+  /**
+   * Reconciles server-held human changes (edited items, removed items, brief) into memory_cache
+   * and records the Convex version this machine has now seen. Runs on every 200 sync response.
+   */
   const mergeHumanEdits = (canonicalThreadId: string, response: SyncResponse) => {
-    if (response.humanEditedItems.length === 0) return;
     db.raw.transaction(() => {
       const row = db.memory.get(canonicalThreadId);
+      if (
+        row === null &&
+        response.humanEditedItems.length === 0 &&
+        response.humanRemovedItemIds.length === 0 &&
+        response.humanBrief === null
+      ) {
+        return;
+      }
       const state: WorkingMemoryState = row
         ? (JSON.parse(row.state_json) as WorkingMemoryState)
         : emptyWorkingMemory(canonicalThreadId, now());
-      const items = [...state.items];
+      let items = [...state.items];
+      let brief = state.brief;
+      let briefEdited: number | null = null;
       let changed = false;
+
+      if (response.humanRemovedItemIds.length > 0) {
+        const removed = new Set(response.humanRemovedItemIds);
+        const kept = items.filter((i) => !removed.has(i.id));
+        if (kept.length < items.length) {
+          items = kept;
+          changed = true;
+        }
+      }
       for (const incoming of response.humanEditedItems) {
         const merged: MemoryItem = { ...incoming, editedByHuman: true };
         const idx = items.findIndex((i) => i.id === merged.id);
@@ -184,16 +207,34 @@ export function createOutboxSyncWorker(options: OutboxSyncWorkerOptions): Outbox
           changed = true;
         }
       }
-      if (!changed) return;
-      // Strictly increase so a concurrent extraction run sees a state conflict and re-runs.
-      const nextVersion = Math.max((row?.state_version ?? 0) + 1, response.stateVersion);
+      if (response.humanBrief !== null && response.humanBrief.brief !== brief) {
+        brief = response.humanBrief.brief;
+        briefEdited = 1;
+        changed = true;
+      }
+
+      const nextSyncedVersion = Math.max(row?.last_synced_version ?? 0, response.stateVersion);
       const at = now();
-      db.memory.put({
-        canonical_thread_id: canonicalThreadId,
-        state_json: JSON.stringify({ ...state, items, stateVersion: nextVersion, updatedAt: at }),
-        state_version: nextVersion,
-        updated_at: at,
-      });
+      if (changed) {
+        // Strictly increase so a concurrent extraction run sees a state conflict and re-runs.
+        const nextVersion = Math.max((row?.state_version ?? 0) + 1, response.stateVersion);
+        db.memory.put({
+          canonical_thread_id: canonicalThreadId,
+          state_json: JSON.stringify({
+            ...state,
+            brief,
+            items,
+            stateVersion: nextVersion,
+            updatedAt: at,
+          }),
+          state_version: nextVersion,
+          last_synced_version: nextSyncedVersion,
+          brief_edited_by_human: briefEdited ?? row?.brief_edited_by_human ?? 0,
+          updated_at: at,
+        });
+      } else if (row !== null && nextSyncedVersion > row.last_synced_version) {
+        db.memory.put({ ...row, last_synced_version: nextSyncedVersion });
+      }
     })();
   };
 
@@ -289,10 +330,29 @@ export function createOutboxSyncWorker(options: OutboxSyncWorkerOptions): Outbox
       return [];
     }
     for (const id of ids) {
+      let outcome: void | { enqueuedPatch: boolean };
       try {
-        await options.onRefreshRequested?.(id);
+        outcome = await options.onRefreshRequested?.(id);
       } catch (error) {
+        // No ack: Convex keeps the request and the next poll retries it.
         log("warn", `refresh of ${id} failed: ${error instanceof Error ? error.message : error}`);
+        continue;
+      }
+      // A queued patch clears the request when it syncs; only a no-patch refresh needs the ack.
+      if (outcome && outcome.enqueuedPatch === false) {
+        try {
+          await client.ackRefresh(id, machineId);
+        } catch (error) {
+          if (error instanceof SyncError && error.kind === "unauthorized") {
+            paused = true;
+            log("error", UNAUTHORIZED_HELP);
+            break;
+          }
+          log(
+            "warn",
+            `ack of refresh ${id} failed: ${error instanceof Error ? error.message : error}`,
+          );
+        }
       }
     }
     return ids;

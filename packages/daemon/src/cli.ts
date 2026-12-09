@@ -12,6 +12,7 @@ import { collectStatus, formatStatus, latestThreadId } from "./cli/status";
 import { resolveDbPath } from "./config";
 import { openDb, type NotekeeperDb } from "./db/client";
 import { createExtractionRuntime, type ExtractionScheduler } from "./extractor";
+import type { RunOutcome } from "./extractor/scheduler";
 import { DAEMON_VERSION } from "./index";
 import { createOutboxSyncWorker, createSyncClient, type OutboxSyncWorker } from "./sync";
 
@@ -42,6 +43,18 @@ function openMigrated(deps: CliRuntimeDeps): NotekeeperDb {
   return db;
 }
 
+/** `cadence.initialLookbackDays` in ms; `0` is kept (no lookback), `undefined` means adapter default. */
+export function initialLookbackMs(cadence: CliConfig["cadence"]): number | undefined {
+  return cadence.initialLookbackDays !== undefined
+    ? cadence.initialLookbackDays * 86_400_000
+    : undefined;
+}
+
+/** What the sync worker needs to know: did this refresh queue a patch (which clears the request)? */
+export function refreshResult(outcome: RunOutcome): { enqueuedPatch: boolean } {
+  return { enqueuedPatch: outcome.status === "succeeded" && outcome.appliedOps > 0 };
+}
+
 interface Pipeline {
   db: NotekeeperDb;
   scheduler: ExtractionScheduler;
@@ -65,17 +78,22 @@ function buildPipeline(deps: CliRuntimeDeps, config: CliConfig): Pipeline {
     machineId: config.machineId,
     daemonVersion: DAEMON_VERSION,
     client: createSyncClient({ siteUrl: config.convexSiteUrl, token: config.token }),
-    onRefreshRequested: async (id) => {
-      await scheduler.refresh(id);
-    },
+    onRefreshRequested: async (id) => refreshResult(await scheduler.refresh(id)),
     log,
   });
+  const lookbackMs = initialLookbackMs(config.cadence);
   const manager = createAdapterManager({
     db,
     machineId: config.machineId,
     adapters: [
-      createT3CodeAdapter({ userdataDir: resolveT3UserdataDir(deps.env) }),
-      createClaudeCodeAdapter({ configDir: resolveClaudeConfigDir(deps.env) }),
+      createT3CodeAdapter({
+        userdataDir: resolveT3UserdataDir(deps.env),
+        initialLookbackMs: lookbackMs,
+      }),
+      createClaudeCodeAdapter({
+        configDir: resolveClaudeConfigDir(deps.env),
+        initialLookbackMs: lookbackMs,
+      }),
     ],
     log,
     onIngested: (ids) => {
