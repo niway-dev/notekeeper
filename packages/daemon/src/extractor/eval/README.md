@@ -3,8 +3,9 @@
 On-demand scorecard for the thread-memory extractor. It is not part of `bun run verify`.
 
 ```sh
-bun run src/extractor/eval/run-eval.ts --dry   # stub extractor, no model called
-bun run src/extractor/eval/run-eval.ts         # live: ../claude-cli createClaudeCliExtractor
+bun run --cwd packages/daemon eval:extractor:dry   # stub extractor, no model called
+bun run --cwd packages/daemon eval:extractor       # live: ../claude-cli createClaudeCliExtractor
+bun run --cwd packages/daemon eval:extractor -- --case <id>   # one golden case only
 ```
 
 Exit code is 1 when `materialFalseConfirmations` is above 0 or any case errors.
@@ -37,3 +38,13 @@ Exit code is 1 when `materialFalseConfirmations` is above 0 or any case errors.
 Keep phrases to the topic word (the option name), and avoid a phrase that a correct confirmed
 text would name only in a negated form. If a correct output still trips a check, fix the
 phrase rather than the scorer.
+
+## Latest live scorecard
+
+| Date       | Claude CLI            | Cases | Errors | False confirms | Missed confirms | Missed reversals | False no-ops | Spurious writes | Touched human | p50 (ms) | p95 (ms) |
+| ---------- | --------------------- | ----- | ------ | -------------- | --------------- | ---------------- | ------------ | --------------- | ------------- | -------- | -------- |
+| 2026-12-09 | 2.1.336 (Claude Code) | 24    | 0      | 0              | 0               | 0                | 0            | 0               | 0             | 7459     | 9406     |
+
+Calibration: the first live run confirmed Tailwind in `golden-24` but also named the rejected
+CSS Modules in the confirmed text (1 false confirmation). Rule 3 of `SYSTEM_RULES` now says a
+confirmed decision names only the chosen option; the table is the second full live run.
